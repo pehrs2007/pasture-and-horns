@@ -2,8 +2,8 @@
 import {
     createStarterGoats, breedGoats, createSatyrGoat, createNormalRecruitGoat, getTier, getWeirdnessScore,
     getGoatValue, getButcherYield, createMeatCut, createMincedMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
-    COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
-} from './genetics.js?v=hybrids1';
+    COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES, formatTraitLabel
+} from './genetics.js?v=radiant1';
 import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=hybrids1';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
 import { CozyAudio } from './cozyaudio.js?v=range1';
@@ -64,7 +64,7 @@ const MEAT_BUYERS = [
         npc: { hat: 'crown', robe: [138, 42, 74], trim: [242, 204, 56] }
     },
     {
-        who: 'NIGHT HERDER', req: 'EZEKIEL CUT (+85%)', bonus: 0.85,
+        who: 'NIGHT HERDER', req: 'RADIANT CUT (+85%)', bonus: 0.85,
         match: (m) => !!m && ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(m.mutation),
         npc: { hat: 'hood', hatCol: [42, 48, 56], robe: [38, 44, 52], trim: [242, 204, 86], glowEyes: [255, 220, 110] }
     },
@@ -84,14 +84,14 @@ const RARE_DEALERS = [
         npc: { hat: 'hood', hatCol: [124, 38, 54], robe: [94, 28, 44], trim: [242, 178, 92], glowEyes: [255, 210, 96] }
     },
     {
-        isDealer: true, who: 'SERAPH BROKER', req: 'GRADE A/S + 75G', goldCost: 75,
-        rewardId: 'seraph_shot', rewardShort: 'SERAPH SHOT', color: '#ffd66b',
+        isDealer: true, who: 'ANGELIC BROKER', req: 'GRADE A/S + 75G', goldCost: 75,
+        rewardId: 'seraph_shot', rewardShort: 'ANGELIC SHOT', color: '#ffd66b',
         match: (m) => !!m && (m.grade === 'S' || m.grade === 'A'),
         npc: { hat: 'crown', robe: [128, 78, 28], trim: [255, 224, 110], glowEyes: [255, 236, 150] }
     },
     {
-        isDealer: true, who: 'WHEEL KEEPER', req: 'GRADE A/S + 90G', goldCost: 90,
-        rewardId: 'ophanim_shot', rewardShort: 'OPHANIM SHOT', color: '#ffe48a',
+        isDealer: true, who: 'SOLAR KEEPER', req: 'GRADE A/S + 90G', goldCost: 90,
+        rewardId: 'ophanim_shot', rewardShort: 'SOLAR SHOT', color: '#ffe48a',
         match: (m) => !!m && (m.grade === 'S' || m.grade === 'A'),
         npc: { hat: 'hood', hatCol: [62, 48, 24], robe: [48, 38, 22], trim: [255, 212, 78], glowEyes: [255, 224, 96] }
     },
@@ -108,7 +108,7 @@ const RARE_DEALERS = [
         npc: { hat: 'scientist', robe: [212, 214, 210], shirt: [158, 174, 184], trim: [156, 38, 38], hair: [204, 202, 198], glasses: true }
     },
     {
-        isDealer: true, who: 'THE WATCHER', req: 'EZEKIEL + 145G', goldCost: 145,
+        isDealer: true, who: 'THE WATCHER', req: 'RADIANT + 145G', goldCost: 145,
         rewardId: 'void_shot', rewardShort: 'VOID SHOT', color: '#c98aff',
         match: (m) => !!m && ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(m.mutation),
         npc: { hat: 'wizard', hatCol: [56, 26, 82], robe: [38, 18, 62], trim: [201, 138, 255], glowEyes: [220, 160, 255] }
@@ -1219,7 +1219,7 @@ class PS1GoatPastureGame {
         for (const [k, label] of keys) {
             if (!this.discovered.has(k)) {
                 this.discovered.add(k);
-                newlyFound.push(label.replace('_', ' '));
+                newlyFound.push(formatTraitLabel(label));
             }
         }
         if (!silent && newlyFound.length > 0) {
@@ -2895,12 +2895,12 @@ class PS1GoatPastureGame {
         const pairs = [
             ['GENDER',   gs.label],
             ['BREED',    gt.label],
-            ['MUTATION', (d.mutation || 'none').replace('_', ' ').slice(0, 8)],
-            ['HORNS',    d.hornType.replace('_', ' ').slice(0, 8)],
-            ['COAT',     d.coatType.slice(0, 8)],
-            ['BODY',     (d.silhouette || 'standard').slice(0, 8)],
-            ['COLLAR',   d.collarType.replace('_', ' ').slice(0, 8)],
-            ['ORBITER',  d.orbiter.replace('_', ' ').slice(0, 8)]
+            ['MUTATION', formatTraitLabel(d.mutation || 'none').slice(0, 10)],
+            ['HORNS',    formatTraitLabel(d.hornType).slice(0, 10)],
+            ['COAT',     formatTraitLabel(d.coatType).slice(0, 10)],
+            ['BODY',     formatTraitLabel(d.silhouette || 'standard').slice(0, 10)],
+            ['COLLAR',   formatTraitLabel(d.collarType).slice(0, 10)],
+            ['ORBITER',  formatTraitLabel(d.orbiter).slice(0, 10)]
         ];
 
         pairs.forEach(([k, v], idx) => {
@@ -2942,7 +2942,7 @@ class PS1GoatPastureGame {
             if (y > 496) return;
             const found = this.discovered.has(key);
             drawPS1Box(ctx, x, y, 150, 20, found ? '#233326' : '#181410', found ? '#78d4a2' : '#3a3128');
-            drawPixelText(ctx, found ? label.replace('_', ' ') : '???', x + 75, y + 6, found ? '#e6ffd9' : '#63594d', 1, 'center');
+            drawPixelText(ctx, found ? formatTraitLabel(label) : '???', x + 75, y + 6, found ? '#e6ffd9' : '#63594d', 1, 'center');
         });
     }
 
@@ -2962,8 +2962,8 @@ class PS1GoatPastureGame {
             const gt = GOAT_TYPES[child.dna.goatType] || GOAT_TYPES.dairy;
             const gs = GENDERS[child.dna.gender] || GENDERS.doe;
             const mut = child.dna.mutation && child.dna.mutation !== 'none'
-                ? child.dna.mutation.replace('_', ' ').slice(0, 12)
-                : child.dna.hornType.replace('_', ' ').slice(0, 12);
+                ? formatTraitLabel(child.dna.mutation).slice(0, 13)
+                : formatTraitLabel(child.dna.hornType).slice(0, 13);
 
             drawPS1Box(ctx, cx, cy, cw, ch, '#1b1612', tier.color);
             this.renderer.renderInViewport(
@@ -3482,7 +3482,7 @@ class PS1GoatPastureGame {
                 drawPS1Button(ctx, 48, 412, 224, 30, `STORE MINCED MEAT${payTxt}`, { bg: '#1e4254', hi: '#9ee6ff', textCol: '#e6f7ff' });
                 this.addHit(48, 412, 224, 30, () => this.finishRangeResult());
             } else {
-                const missMsg = rg.wingBlocked ? 'SERAPH WINGS BLOCKED THE SHOT!' : 'ALL 5 PELLETS MISSED! GOAT ESCAPED!';
+                const missMsg = rg.wingBlocked ? 'ANGELIC WINGS BLOCKED THE SHOT!' : 'ALL 5 PELLETS MISSED! GOAT ESCAPED!';
                 drawPixelText(ctx, missMsg, W / 2, 392, '#ff8a8a', 1, 'center');
                 drawPS1Button(ctx, 80, 412, 160, 30, 'BACK TO FARM', { bg: '#362d24', hi: '#8a7964' });
                 this.addHit(80, 412, 160, 30, () => this.finishRangeResult());

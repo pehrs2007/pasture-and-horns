@@ -26,20 +26,34 @@ export const GENDERS = {
     doe:  { label: 'DOE',  short: 'F', color: '#ff94c2', bonus: '+18% GROW / +MILK' }
 };
 
-// Progression Arc: Typical Goat -> Folklore -> Book of Ezekiel -> Cthulhu -> Typical Goat!
+// Progression Arc: Typical Goat -> Folklore -> Radiant -> Cthulhu -> Typical Goat!
 export const TIERS = [
     { minGen: 0,  name: 'Typical',  color: '#a8c295' },
     { minGen: 2,  name: 'Folklore', color: '#78d4a2' },
-    { minGen: 4,  name: 'Ezekiel',  color: '#ffd66b' },
+    { minGen: 4,  name: 'Radiant',  color: '#ffd66b' },
     { minGen: 7,  name: 'Cthulhu',  color: '#6ef0c8' },
     { minGen: 10, name: 'Typical?', color: '#efe7d6' }
 ];
 
+// Display label overrides for internal trait IDs (keeps save-file IDs backward-compatible)
+export const TRAIT_LABELS = {
+    seraph_wings:    'angelic wings',
+    ophanim_wheels:  'solar wheels',
+    biblical_seraph: 'radiant angel',
+    seraph_crown:    'solar crown',
+    seraph_feathers: 'angel feathers'
+};
+
+export function formatTraitLabel(id) {
+    const key = id || 'none';
+    return TRAIT_LABELS[key] || key.replace(/_/g, ' ');
+}
+
 // Special Mutation Injections (ONLY obtainable from Rare Dealers for Meat + Gold!)
 export const INJECTIONS = [
     { id: 'ocular_shot',   name: 'OCULAR SHOT',   short: 'OCULAR',   goldCost: 55,  color: '#ff94b2', mutation: 'body_eyes',      desc: 'INJECTS BODY EYES' },
-    { id: 'seraph_shot',   name: 'SERAPH SHOT',   short: 'SERAPH',   goldCost: 75,  color: '#ffd66b', mutation: 'seraph_wings',   desc: 'INJECTS 6 WINGS' },
-    { id: 'ophanim_shot',  name: 'OPHANIM SHOT',  short: 'OPHANIM',  goldCost: 90,  color: '#ffe48a', mutation: 'ophanim_wheels', desc: 'INJECTS EYE WHEELS' },
+    { id: 'seraph_shot',   name: 'ANGELIC SHOT',  short: 'ANGELIC',  goldCost: 75,  color: '#ffd66b', mutation: 'seraph_wings',   desc: 'INJECTS 6 WINGS' },
+    { id: 'ophanim_shot',  name: 'SOLAR SHOT',    short: 'SOLAR',    goldCost: 90,  color: '#ffe48a', mutation: 'ophanim_wheels', desc: 'INJECTS EYE WHEELS' },
     { id: 'tentacle_shot', name: 'CTHULHU SHOT',  short: 'CTHULHU',  goldCost: 110, color: '#6ef0c8', mutation: 'tentacle_beard', desc: 'INJECTS TENTACLES' },
     { id: 'hexapod_shot',  name: 'HEXAPOD SHOT',  short: '6-LEGS',   goldCost: 120, color: '#5ce0d8', mutation: 'six_legs',       desc: 'INJECTS 6 LEGS+FIN' },
     { id: 'void_shot',     name: 'VOID SHOT',     short: 'VOID',     goldCost: 145, color: '#c98aff', mutation: 'void_wings',     desc: 'INJECTS VOID WINGS' },
@@ -59,7 +73,7 @@ export const HYBRID_MINCE_DROPS = {
     cult_leader:     { cutTag: 'OCCULT MINCE',    short: 'OCCULT',   mult: 1.42, color: '#b478ff', isOccult: true },
     taxpayer:        { cutTag: 'BUREAUCRATIC',    short: 'TAXMINCE', mult: 1.25, color: '#b5bcc4' },
     diogenes:        { cutTag: 'CYNICAL MINCE',   short: 'CYNICAL',  mult: 1.30, color: '#c9a26b' },
-    biblical_seraph: { cutTag: 'SERAPHIC MINCE',  short: 'SERAPHIC', mult: 1.55, color: '#ffe27a' },
+    biblical_seraph: { cutTag: 'RADIANT MINCE',   short: 'RADIANT',  mult: 1.55, color: '#ffe27a' },
     demiurge:        { cutTag: 'MINCED REALITY',  short: 'REALITY',  mult: 1.75, color: '#c978ff' },
     uber_goat:       { cutTag: 'TRANSCENDENT',    short: 'UBERMINC', mult: 1.80, color: '#fff0a8' }
 };
@@ -117,7 +131,7 @@ export function generateGoatNames(dna) {
         cult_leader:     { pool: ['Cult Leader', 'Shub-Goat', 'Black-Hood Faun', 'Coven Pan'],        latin: 'Capra shubniggurath' },
         taxpayer:        { pool: ['The Taxpayer', 'Zoning Billy', 'Audit Satyr', 'Form-1040 Faun'],   latin: 'Capra fiscalis' },
         diogenes:        { pool: ['Diogenes Goat', 'The Cynic', 'Barrel Monk', 'Tub Sage'],           latin: 'Capra cynicus' },
-        biblical_seraph: { pool: ['Biblical Seraph', 'Sixwing Throne', 'Burning Seraph', 'Oculus'],   latin: 'Capra seraphim' },
+        biblical_seraph: { pool: ['Angelic Sovereign', 'Radiant Sixwing', 'Solar Herald', 'Aureole Oculus'], latin: 'Capra solaris' },
         demiurge:        { pool: ['The Demiurge', 'Yaldabaoth Goat', 'Archon Capra', 'Blind Maker'],  latin: 'Capra demiurgos' },
         uber_goat:       { pool: ['The Uber-Goat', 'Gilded Pan', 'Apex Satyr', 'Over-Capra'],         latin: 'Capra superbia' },
         nirvana:         { pool: ['Nirvana', 'Pure Ascension', 'Golden Void'],                        latin: 'Capra nirvana' }
@@ -127,7 +141,7 @@ export function generateGoatNames(dna) {
         return { common: pick(s.pool), latin: s.latin };
     }
     if (dna.mutation === 'enlightened') {
-        const names = ['Enlightened Goat', 'Bodhisattva Capra', 'Nirvana Billy', 'Lotus Seraph', 'Awakened One'];
+        const names = ['Enlightened Goat', 'Bodhisattva Capra', 'Nirvana Billy', 'Lotus Radiant', 'Awakened One'];
         return { common: pick(names), latin: 'Capra illuminata' };
     }
     if (dna.mutation === 'satyr') {
@@ -147,18 +161,18 @@ export function generateGoatNames(dna) {
 
     const adjTypical  = ['Barn', 'Meadow', 'Cottage', 'Sweet', 'Humble', 'Clover', 'Hayseed', 'Paddock'];
     const adjFolklore = ['Velvet', 'Spiral', 'Gilded', 'Spotted', 'Alpine', 'Bramble', 'Silver', 'Crag'];
-    const adjEzekiel  = ['Seraph', 'Ophanim', 'Brimstone', 'Many-Eyed', 'Radiant', 'Wheelborn', 'Prophet', 'Aureole'];
+    const adjRadiant  = ['Angelic', 'Solar', 'Radiant', 'Many-Eyed', 'Celestial', 'Wheelborn', 'Luminous', 'Aureole'];
     const adjCthulhu  = ['Rlyeh', 'Abyssal', 'Tentacled', 'Deep-One', 'Sunken', 'Eldritch', 'Shoggoth', 'Dagon'];
 
-    const adjPool = isCthulhu ? adjCthulhu : (isEzekiel ? adjEzekiel : (weird >= 22 ? adjFolklore : adjTypical));
+    const adjPool = isCthulhu ? adjCthulhu : (isEzekiel ? adjRadiant : (weird >= 22 ? adjFolklore : adjTypical));
 
     const nounsByMut = {
         body_eyes:      ['Watcher', 'Argus', 'Oculus', 'Flankseer'],
-        seraph_wings:   ['Seraph', 'Cherub', 'Sixwing', 'Herald'],
-        ophanim_wheels: ['Throne', 'Ophanim', 'Chariot', 'Wheel'],
+        seraph_wings:   ['Angel', 'Sunwing', 'Sixwing', 'Herald'],
+        ophanim_wheels: ['Halo', 'Corona', 'Sunwheel', 'Wheel'],
         tentacle_beard: ['Cthulhu', 'Squidbeard', 'Maw', 'Kraken'],
         six_legs:       ['Crawler', 'Hexhoof', 'Skitter', 'Strider'],
-        void_wings:     ['Starspawn', 'Leviathan', 'Nightgaunt', 'Abyss']
+        void_wings:     ['Starspawn', 'Voidwing', 'Nightgaunt', 'Abyss']
     };
     const nounsByType = {
         billy:    ['Billy', 'Gruff', 'Rammer', 'Headbutt', 'Chomper'],
@@ -177,7 +191,7 @@ export function generateGoatNames(dna) {
 
     const latPrefix = isCthulhu
         ? ['Cthulhu', 'Dagonis', 'Abyssus', 'Nyarla']
-        : (isEzekiel ? ['Ezekiel', 'Seraphis', 'Ophanim', 'Cherub'] : ['Capra', 'Hircus', 'Ibex', 'Aries']);
+        : (isEzekiel ? ['Solaris', 'Angelica', 'Radiantia', 'Caelestis'] : ['Capra', 'Hircus', 'Ibex', 'Aries']);
     const latSuffix = isCthulhu
         ? ['rlyeh', 'tentacula', 'profundis', 'vorax']
         : (isEzekiel ? ['oculata', 'alata', 'rotae', 'gloria'] : ['domestica', 'montana', 'trifolium', 'cornuta']);
@@ -259,13 +273,13 @@ export function createMeatCut(goat, grade, qualityMult = 1.0) {
         cult_leader:     ['OCCULT CUT', '#b478ff'],
         taxpayer:        ['AUDIT CUT', '#b5bcc4'],
         diogenes:        ['CYNIC CUT', '#c9a26b'],
-        biblical_seraph: ['SERAPHIC CUT', '#ffe27a'],
+        biblical_seraph: ['RADIANT CUT', '#ffe27a'],
         demiurge:        ['ARCHON CUT', '#c978ff'],
         uber_goat:       ['UBER CUT', '#fff0a8']
     };
     if (specialCuts[mut]) { [cutTag, color] = specialCuts[mut]; }
     else if (isCthulhu) { cutTag = 'VOID CUT'; color = '#6ef0c8'; }
-    else if (isEzekiel) { cutTag = 'SERAPH CUT'; color = '#ffd66b'; }
+    else if (isEzekiel) { cutTag = 'ANGELIC CUT'; color = '#ffd66b'; }
     else if (mut === 'too_normal') { cutTag = 'PURE CUT'; color = '#efe7d6'; }
     else if (grade === 'S') { cutTag = 'PRIME CUT'; color = '#ff9482'; }
     else if (goat.dna.goatType === 'billy') { cutTag = 'BILLY CUT'; color = '#e88b6a'; }
