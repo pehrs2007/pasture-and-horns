@@ -2096,15 +2096,20 @@ class PS1GoatPastureGame {
             drawPixelText(ctx, 'HIDE', hx + 21, hy + 19, '#e6c982', 1, 'center');
         }
 
-        // Render the ACTUAL 3D GOAT MODEL on the butcher block with real-time meat retexturing & 3D piece splitting!
-        this.renderer.renderButcheredGoat3D(bg.goat, this.time, bg, 160, 266, 112);
+        // Render the ACTUAL 3D GOAT MODEL (1.75x larger!) clipped cleanly to the wooden chopping block!
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(bx + 2, by + 2, bw - 4, bh - 4);
+        ctx.clip();
+        this.renderer.renderButcheredGoat3D(bg.goat, this.time, bg, 160, 280, 196);
+        ctx.restore();
 
         // Labels under each physically separated 3D cut
-        if (bg.cuts[1].done) drawPixelText(ctx, 'HEAD',     78,  326, '#e6c982', 1, 'center');
-        if (bg.cuts[2].done) drawPixelText(ctx, 'SHOULDER', 132, 336, '#ffd66b', 1, 'center');
+        if (bg.cuts[1].done) drawPixelText(ctx, 'HEAD',     76,  332, '#e6c982', 1, 'center');
+        if (bg.cuts[2].done) drawPixelText(ctx, 'SHOULDER', 132, 344, '#ffd66b', 1, 'center');
         if (bg.cuts[3].done) {
-            drawPixelText(ctx, 'RIB RACK', 184, 326, '#ffd66b', 1, 'center');
-            drawPixelText(ctx, 'HAUNCH',   238, 336, '#ffd66b', 1, 'center');
+            drawPixelText(ctx, 'RIB RACK', 186, 332, '#ffd66b', 1, 'center');
+            drawPixelText(ctx, 'HAUNCH',   240, 344, '#ffd66b', 1, 'center');
         }
 
         // Draw grade badges for completed cuts & pulsing guide for active cut
