@@ -2123,12 +2123,12 @@ class PS1GoatPastureGame {
         // 1. TOP BAR (y: 0..22)
         drawPS1Box(ctx, 0, 0, W, 22, '#241e19', '#6e5e4d', '#0f0c09');
         const hasDemiurge = this.goats.some(x => !x.dead && x.dna.mutation === 'demiurge');
-        let hdrText = 'PASTURE & HORNS';
+        let hdrText = 'GOAT GAME';
         if (hasDemiurge && Math.sin(this.time * 1.9) > 0.72) {
-            const garbles = ['P4STUR3 & H0RNS', 'Y4LD4B4OTH', 'M4T3R1A & H0RNS', 'BL1ND M4K3R'];
+            const garbles = ['G04T G4M3', 'Y4LD4B4OTH', 'M4T3R1A G4M3', 'BL1ND M4K3R'];
             hdrText = garbles[Math.floor(this.time * 5) % garbles.length];
         }
-        drawPixelText(ctx, hdrText, 6, 7, hasDemiurge && hdrText !== 'PASTURE & HORNS' ? '#c978ff' : '#e6c982');
+        drawPixelText(ctx, hdrText, 6, 7, hasDemiurge && hdrText !== 'GOAT GAME' ? '#c978ff' : '#e6c982');
         if ((this.sheriffHeat || 0) > 0) {
             drawPixelText(ctx, `H:${this.sheriffHeat}`, 142, 7, '#ff6b6b', 1, 'right');
         }
