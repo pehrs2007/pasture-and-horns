@@ -109,11 +109,19 @@ export class CozyAudio {
         [523, 659, 880, 1174].forEach((f, i) => this.playTone(f, 0.22, 'triangle', 0.09, i * 0.05));
     }
 
+    playSkinPeel() {
+        // Crisp hide-peeling rip
+        this.playTone(420, 0.08, 'sawtooth', 0.06);
+        this.playTone(310, 0.11, 'triangle', 0.07, 0.04);
+        this.playTone(240, 0.12, 'sawtooth', 0.05, 0.08);
+    }
+
     playButcher() {
-        // Low retro chop thud + coin clink
-        this.playTone(135, 0.12, 'sawtooth', 0.14);
-        this.playTone(88, 0.16, 'triangle', 0.12, 0.06);
-        this.playTone(987.77, 0.10, 'square', 0.06, 0.16);
+        // Heavy cleaver thud into wooden block + sharp bone crack
+        this.playTone(115, 0.14, 'sawtooth', 0.16);
+        this.playTone(68, 0.20, 'triangle', 0.18, 0.02);
+        this.playTone(620, 0.04, 'square', 0.09, 0.03);
+        this.playTone(390, 0.06, 'sawtooth', 0.08, 0.05);
     }
 
     startAmbient() {

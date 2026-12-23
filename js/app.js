@@ -489,11 +489,47 @@ class PS1GoatPastureGame {
                 bg.cleaverY = pt.y;
                 bg.trail.push({ x: pt.x, y: pt.y });
                 const cut = bg.cuts[bg.cutIdx];
-                if (cut && bg.trail.length >= 4) {
-                    const ys = bg.trail.map(p => p.y);
-                    const minY = Math.min(...ys), maxY = Math.max(...ys);
-                    if (minY <= cut.y1 + 36 && maxY >= cut.y2 - 26) {
-                        this.finishButcherCut();
+                if (cut) {
+                    if (cut.dir === 'h') {
+                        // Real-time hide peeling as you drag left-to-right!
+                        const prog = Math.max(0, Math.min(1, (pt.x - cut.x1) / Math.max(1, cut.x2 - cut.x1)));
+                        if (prog > bg.skinProgress) {
+                            bg.skinProgress = prog;
+                            if (Math.random() < 0.45) {
+                                bg.particles.push({
+                                    x: pt.x, y: cut.y1 + (Math.random() - 0.5) * 18,
+                                    vx: -18 - Math.random() * 28, vy: -22 - Math.random() * 24,
+                                    col: bg.coatCol, life: 0.45
+                                });
+                            }
+                        }
+                        if (bg.skinProgress >= 0.92 && bg.trail.length >= 4) {
+                            bg.skinProgress = 1.0;
+                            this.finishButcherCut();
+                        }
+                    } else {
+                        // Vertical cleaver slice: live crimson droplets & block stains while slicing through meat!
+                        if (pt.y >= 190 && pt.y <= 275 && Math.random() < 0.5) {
+                            bg.particles.push({
+                                x: pt.x + (Math.random() - 0.5) * 6, y: pt.y,
+                                vx: (Math.random() - 0.5) * 55, vy: -15 - Math.random() * 35,
+                                col: Math.random() < 0.25 ? '#f2e8d5' : '#b82525', life: 0.45
+                            });
+                            if (bg.stains.length < 48 && Math.random() < 0.4) {
+                                bg.stains.push({
+                                    x: pt.x + (Math.random() - 0.5) * 16,
+                                    y: pt.y + (Math.random() - 0.5) * 12,
+                                    r: 2 + Math.floor(Math.random() * 4)
+                                });
+                            }
+                        }
+                        if (bg.trail.length >= 4) {
+                            const ys = bg.trail.map(p => p.y);
+                            const minY = Math.min(...ys), maxY = Math.max(...ys);
+                            if (minY <= cut.y1 + 36 && maxY >= cut.y2 - 26) {
+                                this.finishButcherCut();
+                            }
+                        }
                     }
                 }
                 return;
@@ -536,11 +572,21 @@ class PS1GoatPastureGame {
                 bg.slicing = false;
                 if (!bg.done && bg.trail.length >= 3) {
                     const cut = bg.cuts[bg.cutIdx];
-                    const ys = bg.trail.map(p => p.y);
-                    const span = Math.max(...ys) - Math.min(...ys);
-                    if (cut && span >= (cut.y2 - cut.y1) * 0.55) {
-                        this.finishButcherCut();
-                        return;
+                    if (cut && cut.dir === 'h') {
+                        const xs = bg.trail.map(p => p.x);
+                        const span = Math.max(...xs) - Math.min(...xs);
+                        if (span >= (cut.x2 - cut.x1) * 0.55 || bg.skinProgress >= 0.72) {
+                            bg.skinProgress = 1.0;
+                            this.finishButcherCut();
+                            return;
+                        }
+                    } else if (cut) {
+                        const ys = bg.trail.map(p => p.y);
+                        const span = Math.max(...ys) - Math.min(...ys);
+                        if (span >= (cut.y2 - cut.y1) * 0.55) {
+                            this.finishButcherCut();
+                            return;
+                        }
                     }
                 }
                 bg.trail = [];
@@ -691,17 +737,31 @@ class PS1GoatPastureGame {
         if (g.dead) { this.showToast('GOAT ALREADY PASSED - CLEAR PEN'); return; }
         if (g.locked) { this.showToast('GOAT IS LOCKED! UNLOCK FIRST'); return; }
         if (this.goats.length <= 2) { this.showToast('KEEP AT LEAST 2 GOATS!'); return; }
+        const h = Math.round(g.dna.coatHue || 36);
+        const s = Math.round((g.dna.coatSat ?? 0.32) * 100);
+        const l = Math.round((g.dna.coatLit ?? 0.72) * 100);
         this.butcherGame = {
             goat: g,
+            coatCol: `hsl(${h}, ${s}%, ${l}%)`,
+            coatDark: `hsl(${h}, ${Math.min(100, s + 8)}%, ${Math.max(14, l - 22)}%)`,
+            hornCol: g.dna.hornType === 'seraph_crown' ? '#ffd66b' : (g.dna.hornType === 'abyssal_tendril' ? '#45b89a' : '#cfc2a8'),
             cutIdx: 0,
             cuts: [
-                { name: '1. SHOULDER', x1: 118, y1: 176, x2: 118, y2: 332, done: false, grade: null, mult: 1.0 },
-                { name: '2. LOIN CUT', x1: 164, y1: 172, x2: 164, y2: 336, done: false, grade: null, mult: 1.0 },
-                { name: '3. HAUNCH',   x1: 210, y1: 176, x2: 210, y2: 332, done: false, grade: null, mult: 1.0 }
+                { id: 'skin',     name: '1. SKIN HIDE',    dir: 'h', x1: 86,  y1: 234, x2: 242, y2: 234, done: false, grade: null, mult: 1.0 },
+                { id: 'head',     name: '2. BEHEAD',       dir: 'v', x1: 108, y1: 176, x2: 108, y2: 298, done: false, grade: null, mult: 1.0 },
+                { id: 'shoulder', name: '3. SPLIT RIBS',   dir: 'v', x1: 162, y1: 172, x2: 162, y2: 302, done: false, grade: null, mult: 1.0 },
+                { id: 'haunch',   name: '4. CARVE HAUNCH', dir: 'v', x1: 212, y1: 174, x2: 212, y2: 300, done: false, grade: null, mult: 1.0 }
             ],
+            skinProgress: 0,
+            sepHead: 0,
+            sepShoulder: 0,
+            sepHaunch: 0,
+            shake: 0,
+            flash: 0,
+            stains: [],
             slicing: false,
-            cleaverX: 118,
-            cleaverY: 176,
+            cleaverX: 86,
+            cleaverY: 234,
             trail: [],
             particles: [],
             done: false,
@@ -718,16 +778,18 @@ class PS1GoatPastureGame {
         const cut = bg.cuts[bg.cutIdx];
         if (!cut) return;
 
-        // Score horizontal accuracy along the dotted cut line!
+        // Score accuracy along the dotted cut line (horizontal for skinning, vertical for chops)
         let errSum = 0;
-        for (const p of bg.trail) errSum += Math.abs(p.x - cut.x1);
+        for (const p of bg.trail) {
+            errSum += cut.dir === 'h' ? Math.abs(p.y - cut.y1) : Math.abs(p.x - cut.x1);
+        }
         const avgErr = bg.trail.length ? (errSum / bg.trail.length) : 25;
 
-        if (avgErr <= 10) {
+        if (avgErr <= 12) {
             cut.grade = 'PERFECT!';
             cut.mult = 1.40;
             cut.col = '#ffd66b';
-        } else if (avgErr <= 20) {
+        } else if (avgErr <= 22) {
             cut.grade = 'CLEAN!';
             cut.mult = 1.15;
             cut.col = '#78d4a2';
@@ -739,18 +801,44 @@ class PS1GoatPastureGame {
         cut.done = true;
         bg.slicing = false;
         bg.trail = [];
-        this.audio.playButcher();
 
-        // Spawn chunky pixel chop particles along the cut!
-        for (let i = 0; i < 14; i++) {
-            bg.particles.push({
-                x: cut.x1 + (Math.random() - 0.5) * 14,
-                y: cut.y1 + Math.random() * (cut.y2 - cut.y1),
-                vx: (Math.random() - 0.5) * 70,
-                vy: -25 - Math.random() * 45,
-                col: i % 3 === 0 ? '#ffd66b' : '#d94848',
-                life: 0.65
-            });
+        if (cut.dir === 'h') {
+            bg.skinProgress = 1.0;
+            bg.shake = 0.08;
+            this.audio.playSkinPeel();
+            for (let i = 0; i < 16; i++) {
+                bg.particles.push({
+                    x: cut.x1 + Math.random() * (cut.x2 - cut.x1),
+                    y: cut.y1 + (Math.random() - 0.5) * 28,
+                    vx: (Math.random() - 0.5) * 60,
+                    vy: -25 - Math.random() * 40,
+                    col: i % 3 === 0 ? bg.coatDark : bg.coatCol,
+                    life: 0.6
+                });
+            }
+        } else {
+            bg.shake = 0.22;
+            bg.flash = 0.14;
+            this.audio.playButcher();
+            // Add permanent crimson chop stains on the wooden butcher block!
+            for (let i = 0; i < 8; i++) {
+                bg.stains.push({
+                    x: cut.x1 + (Math.random() - 0.5) * 22,
+                    y: 205 + Math.random() * 68,
+                    r: 3 + Math.floor(Math.random() * 5)
+                });
+            }
+            // Spawn meat, bone chip & splatter particles along the cut!
+            for (let i = 0; i < 18; i++) {
+                bg.particles.push({
+                    x: cut.x1 + (Math.random() - 0.5) * 14,
+                    y: 196 + Math.random() * 76,
+                    vx: (Math.random() - 0.5) * 85,
+                    vy: -30 - Math.random() * 55,
+                    col: i % 5 === 0 ? '#f5ecd7' : (i % 4 === 0 ? '#ffd66b' : '#c92a2a'),
+                    life: 0.7
+                });
+            }
         }
 
         bg.cutIdx++;
@@ -1185,8 +1273,14 @@ class PS1GoatPastureGame {
             h.y += h.vy * dt; h.life -= dt;
             if (h.life <= 0) this.loveHearts.splice(i, 1);
         }
-        if (this.butcherGame && this.butcherGame.particles.length) {
-            const pts = this.butcherGame.particles;
+        if (this.butcherGame) {
+            const bg = this.butcherGame;
+            if (bg.shake > 0) bg.shake = Math.max(0, bg.shake - dt);
+            if (bg.flash > 0) bg.flash = Math.max(0, bg.flash - dt);
+            if (bg.cuts[1]?.done) bg.sepHead = Math.min(1, bg.sepHead + dt * 5.5);
+            if (bg.cuts[2]?.done) bg.sepShoulder = Math.min(1, bg.sepShoulder + dt * 5.5);
+            if (bg.cuts[3]?.done) bg.sepHaunch = Math.min(1, bg.sepHaunch + dt * 5.5);
+            const pts = bg.particles;
             for (let i = pts.length - 1; i >= 0; i--) {
                 const p = pts[i];
                 p.vy += 120 * dt;
@@ -1931,19 +2025,26 @@ class PS1GoatPastureGame {
         const bg = this.butcherGame;
         if (!bg) return;
 
-        ctx.fillStyle = 'rgba(12, 9, 7, 0.88)';
+        ctx.fillStyle = 'rgba(12, 9, 7, 0.90)';
         ctx.fillRect(0, 0, W, H);
         this.addHit(0, 0, W, H, () => {});
+
+        const sx = bg.shake > 0 ? Math.round((Math.random() - 0.5) * 8 * (bg.shake / 0.22)) : 0;
+        const sy = bg.shake > 0 ? Math.round((Math.random() - 0.5) * 8 * (bg.shake / 0.22)) : 0;
 
         drawPS1Box(ctx, 16, 76, 288, 366, '#241e19', '#e86a6a', '#0d0a08');
         drawPixelText(ctx, `BUTCHER BLOCK: ${bg.goat.name.slice(0, 12)}`, W / 2, 86, '#ff8a8a', 1, 'center');
 
         const activeCut = bg.cuts[bg.cutIdx];
         if (!bg.done && activeCut) {
-            drawPixelText(ctx, `SWIPE DOWN: ${activeCut.name}`, W / 2, 100, '#ffd66b', 1, 'center');
+            const verb = activeCut.dir === 'h' ? 'SLICE RIGHT' : 'CHOP DOWN';
+            drawPixelText(ctx, `${verb}: ${activeCut.name}`, W / 2, 100, '#ffd66b', 1, 'center');
         } else {
             drawPixelText(ctx, `GRADE ${bg.grade} - PRIME CUTS!`, W / 2, 100, '#ffd66b', 1, 'center');
         }
+
+        ctx.save();
+        ctx.translate(sx, sy);
 
         // Rustic PS1 wooden butcher's block
         const bx = 28, by = 116, bw = 264, bh = 244;
@@ -1962,33 +2063,300 @@ class PS1GoatPastureGame {
             ctx.fillRect(rx, ry, 5, 5);
         }
 
-        // Render the 3D goat laid side-on on the butcher's block
-        this.renderer.renderGoatOnPasture(bg.goat, Math.PI / 2, 0.12, this.time, 160, 260, 108, null);
+        // Permanent crimson stains & cleaver score marks on the wood block
+        for (const st of bg.stains) {
+            ctx.fillStyle = 'rgba(112, 18, 18, 0.72)';
+            ctx.fillRect(Math.round(st.x - st.r), Math.round(st.y - st.r * 0.7), st.r * 2, Math.max(2, Math.round(st.r * 1.4)));
+            ctx.fillStyle = 'rgba(168, 30, 30, 0.55)';
+            ctx.fillRect(Math.round(st.x - st.r * 0.5), Math.round(st.y - st.r * 0.4), Math.max(2, st.r), Math.max(2, st.r));
+        }
+        for (let i = 1; i < bg.cuts.length; i++) {
+            const c = bg.cuts[i];
+            if (c.done) {
+                ctx.fillStyle = '#3a150e';
+                ctx.fillRect(c.x1 - 1, c.y1 + 4, 2, c.y2 - c.y1 - 8);
+            }
+        }
 
-        // Draw completed & active primal cut lines
+        // Rolled Goat Hide placed in top-left corner once skinned!
+        if (bg.skinProgress >= 0.99) {
+            const hx = 40, hy = 126;
+            ctx.fillStyle = '#2b1b10';
+            ctx.fillRect(hx - 1, hy - 1, 44, 18);
+            ctx.fillStyle = bg.coatCol;
+            ctx.fillRect(hx, hy, 42, 16);
+            ctx.fillStyle = bg.coatDark;
+            ctx.fillRect(hx, hy + 10, 42, 6);
+            // Rolled spiral ends + twine tie
+            ctx.fillStyle = '#e8c4a0';
+            ctx.fillRect(hx + 2, hy + 3, 4, 10);
+            ctx.fillRect(hx + 36, hy + 3, 4, 10);
+            ctx.fillStyle = '#d9c39a';
+            ctx.fillRect(hx + 19, hy - 1, 4, 18);
+            drawPixelText(ctx, 'HIDE', hx + 21, hy + 19, '#e6c982', 1, 'center');
+        }
+
+        // Peel X boundary: left of peelX is raw skinned meat, right of peelX still has woolly hide
+        const peelX = 86 + bg.skinProgress * 176;
+        const mut = bg.goat.dna.mutation || 'none';
+        const coatCol = bg.coatCol;
+        const coatDark = bg.coatDark;
+
+        // Helper to draw hide overlay clipped to unskinned portion (x >= peelX)
+        const drawHideOverlay = (rx, ry, rw, rh) => {
+            if (bg.skinProgress >= 0.99) return;
+            const startX = Math.max(rx, Math.round(peelX));
+            const endX = rx + rw;
+            if (endX <= startX) return;
+            ctx.fillStyle = coatCol;
+            ctx.fillRect(startX, ry, endX - startX, rh);
+            ctx.fillStyle = coatDark;
+            ctx.fillRect(startX, ry + rh - 10, endX - startX, 10);
+            // Curled-back leather edge right at peelX while dragging!
+            if (bg.skinProgress > 0.02 && startX <= rx + rw && startX >= rx) {
+                ctx.fillStyle = '#e8c4a0';
+                ctx.fillRect(startX - 3, ry + 1, 4, rh - 2);
+                ctx.fillStyle = coatDark;
+                ctx.fillRect(startX + 1, ry, 2, rh);
+            }
+        };
+
+        // -----------------------------------------------------------------
+        // PIECE 1: GOAT HEAD & HORNS (detaches & slides left on Cut 2)
+        // -----------------------------------------------------------------
+        {
+            const dx = Math.round(-18 * bg.sepHead);
+            const dy = Math.round(10 * bg.sepHead);
+            const hx = 64 + dx, hy = 204 + dy;
+            // Neck base connecting to shoulder
+            ctx.fillStyle = bg.skinProgress >= 0.2 ? '#a62626' : coatDark;
+            ctx.fillRect(hx + 28, hy + 10, 16, 30);
+            // Horns
+            ctx.fillStyle = bg.hornCol;
+            ctx.fillRect(hx + 18, hy - 14, 6, 16);
+            ctx.fillRect(hx + 22, hy - 20, 10, 7);
+            ctx.fillRect(hx + 28, hy - 24, 8, 5);
+            // Ear
+            ctx.fillStyle = coatDark;
+            ctx.fillRect(hx + 22, hy + 2, 10, 6);
+            // Skull & Muzzle
+            ctx.fillStyle = coatCol;
+            ctx.fillRect(hx + 6, hy + 2, 28, 28);
+            ctx.fillRect(hx - 4, hy + 14, 14, 16);
+            ctx.fillStyle = coatDark;
+            ctx.fillRect(hx - 4, hy + 24, 34, 6);
+            // Closed X eye & nostril
+            ctx.fillStyle = '#1f1612';
+            ctx.fillRect(hx + 12, hy + 10, 2, 2);
+            ctx.fillRect(hx + 16, hy + 10, 2, 2);
+            ctx.fillRect(hx + 14, hy + 12, 2, 2);
+            ctx.fillRect(hx + 12, hy + 14, 2, 2);
+            ctx.fillRect(hx + 16, hy + 14, 2, 2);
+            ctx.fillRect(hx - 1, hy + 19, 3, 2);
+            // Beard (or Cthulhu tentacles!)
+            if (mut === 'tentacle_beard' || mut === 'void_wings') {
+                ctx.fillStyle = '#3c8f78';
+                for (let t = 0; t < 3; t++) {
+                    const wave = Math.round(Math.sin(this.time * 5 + t) * 2);
+                    ctx.fillRect(hx + 2 + t * 5, hy + 30, 3, 14 + wave);
+                }
+            } else {
+                ctx.fillStyle = coatDark;
+                ctx.fillRect(hx + 4, hy + 30, 8, 10);
+            }
+            // Severed neck raw cross-section when beheaded!
+            if (bg.sepHead > 0.05) {
+                ctx.fillStyle = '#7d1717';
+                ctx.fillRect(hx + 41, hy + 11, 6, 28);
+                ctx.fillStyle = '#d44242';
+                ctx.fillRect(hx + 42, hy + 13, 4, 24);
+                ctx.fillStyle = '#f5ecd7';
+                ctx.fillRect(hx + 43, hy + 21, 3, 6);
+            }
+            if (bg.cuts[1].done) {
+                drawPixelText(ctx, 'HEAD', hx + 18, hy + 46, '#e6c982', 1, 'center');
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // PIECE 2: FRONT SHOULDER / CHUCK (separates left-down on Cut 3)
+        // -----------------------------------------------------------------
+        {
+            const dx = Math.round(-8 * bg.sepShoulder);
+            const dy = Math.round(8 * bg.sepShoulder);
+            const sx0 = 108 + dx, sy0 = 204 + dy, sw = 54, sh = 58;
+            // Front leg & hoof
+            ctx.fillStyle = bg.skinProgress >= 0.4 ? '#b83232' : coatDark;
+            ctx.fillRect(sx0 + 14, sy0 + sh - 2, 12, 26);
+            ctx.fillStyle = '#241c17';
+            ctx.fillRect(sx0 + 13, sy0 + sh + 22, 14, 7);
+            // Raw marbled shoulder meat
+            ctx.fillStyle = '#8f1e1e';
+            ctx.fillRect(sx0, sy0, sw, sh);
+            ctx.fillStyle = '#c43b3b';
+            ctx.fillRect(sx0 + 3, sy0 + 4, sw - 6, sh - 10);
+            // Pale fat marbling & shoulder blade bone
+            ctx.fillStyle = '#f0b8ae';
+            ctx.fillRect(sx0 + 10, sy0 + 14, 28, 3);
+            ctx.fillRect(sx0 + 16, sy0 + 30, 24, 2);
+            ctx.fillStyle = '#f2e6cf';
+            ctx.fillRect(sx0 + 14, sy0 + 20, 14, 6);
+            // Unskinned hide overlay
+            drawHideOverlay(sx0, sy0, sw, sh);
+            // Exposed bone cross-sections when cut
+            if (bg.sepHead > 0.05) {
+                ctx.fillStyle = '#751515';
+                ctx.fillRect(sx0, sy0 + 10, 5, 32);
+                ctx.fillStyle = '#f5ecd7';
+                ctx.fillRect(sx0 + 1, sy0 + 21, 3, 6);
+            }
+            if (bg.sepShoulder > 0.05) {
+                ctx.fillStyle = '#751515';
+                ctx.fillRect(sx0 + sw - 5, sy0 + 4, 5, sh - 8);
+                ctx.fillStyle = '#f5ecd7';
+                ctx.fillRect(sx0 + sw - 4, sy0 + 14, 3, 5);
+                ctx.fillRect(sx0 + sw - 4, sy0 + 32, 3, 5);
+            }
+            if (bg.cuts[2].done) {
+                drawPixelText(ctx, 'SHOULDER', sx0 + sw / 2, sy0 + sh + 34, '#ffd66b', 1, 'center');
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // PIECE 3: RIB RACK & LOIN (middle cut with exposed white ribs!)
+        // -----------------------------------------------------------------
+        {
+            const dx = 0;
+            const dy = Math.round(-6 * bg.sepHaunch);
+            const rx0 = 162 + dx, ry0 = 204 + dy, rw = 50, rh = 56;
+            // Raw ribcage & loin meat
+            ctx.fillStyle = '#8a1b1b';
+            ctx.fillRect(rx0, ry0, rw, rh);
+            ctx.fillStyle = '#bf3636';
+            ctx.fillRect(rx0 + 2, ry0 + 6, rw - 4, rh - 10);
+            // Pale top loin fat cap
+            ctx.fillStyle = '#f2c8bc';
+            ctx.fillRect(rx0 + 2, ry0 + 2, rw - 4, 5);
+            // 5 curved white rib bones across the torso!
+            for (let r = 0; r < 5; r++) {
+                const rbx = rx0 + 6 + r * 9;
+                ctx.fillStyle = '#f5ecd7';
+                ctx.fillRect(rbx, ry0 + 12, 4, 34);
+                ctx.fillStyle = '#d4c3a3';
+                ctx.fillRect(rbx + 2, ry0 + 14, 2, 32);
+            }
+            // Body-eye mutation embedded right in the flank meat!
+            if (mut === 'body_eyes' || mut === 'void_wings') {
+                for (let e = 0; e < 2; e++) {
+                    const ex = rx0 + 12 + e * 22, ey = ry0 + 26;
+                    ctx.fillStyle = '#ffd66b';
+                    ctx.fillRect(ex - 4, ey - 3, 9, 7);
+                    ctx.fillStyle = '#17110d';
+                    ctx.fillRect(ex - 1, ey - 2, 3, 5);
+                }
+            } else if (mut === 'seraph_wings' || mut === 'ophanim_wheels') {
+                ctx.fillStyle = '#ffd66b';
+                ctx.fillRect(rx0 + 10, ry0 - 6, 30, 5);
+                ctx.fillStyle = '#fff5cc';
+                ctx.fillRect(rx0 + 14, ry0 - 9, 22, 3);
+            }
+            // Unskinned hide overlay
+            drawHideOverlay(rx0, ry0, rw, rh);
+            // Exposed loin bone cross-sections
+            if (bg.sepShoulder > 0.05) {
+                ctx.fillStyle = '#701313';
+                ctx.fillRect(rx0, ry0 + 4, 4, rh - 8);
+                ctx.fillStyle = '#f5ecd7';
+                ctx.fillRect(rx0 + 1, ry0 + 12, 2, 6);
+            }
+            if (bg.sepHaunch > 0.05) {
+                ctx.fillStyle = '#701313';
+                ctx.fillRect(rx0 + rw - 4, ry0 + 4, 4, rh - 8);
+                ctx.fillStyle = '#f5ecd7';
+                ctx.fillRect(rx0 + rw - 3, ry0 + 14, 2, 6);
+            }
+            if (bg.cuts[3].done) {
+                drawPixelText(ctx, 'RIB RACK', rx0 + rw / 2, ry0 + rh + 12, '#ffd66b', 1, 'center');
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // PIECE 4: HIND HAUNCH / LEG ROAST (separates right on Cut 4)
+        // -----------------------------------------------------------------
+        {
+            const dx = Math.round(14 * bg.sepHaunch);
+            const dy = Math.round(6 * bg.sepHaunch);
+            const qx0 = 212 + dx, qy0 = 204 + dy, qw = 42, qh = 58;
+            // Tail stub
+            ctx.fillStyle = bg.skinProgress >= 0.9 ? '#b83232' : coatCol;
+            ctx.fillRect(qx0 + qw - 2, qy0 + 6, 9, 6);
+            // Hind leg & hoof
+            ctx.fillStyle = bg.skinProgress >= 0.85 ? '#b83232' : coatDark;
+            ctx.fillRect(qx0 + 18, qy0 + qh - 2, 12, 26);
+            ctx.fillStyle = '#241c17';
+            ctx.fillRect(qx0 + 17, qy0 + qh + 22, 14, 7);
+            // Thick round haunch roast
+            ctx.fillStyle = '#8f1d1d';
+            ctx.fillRect(qx0, qy0, qw, qh);
+            ctx.fillStyle = '#c93f3f';
+            ctx.fillRect(qx0 + 3, qy0 + 5, qw - 6, qh - 10);
+            ctx.fillStyle = '#f2c8bc';
+            ctx.fillRect(qx0 + 4, qy0 + 2, qw - 8, 5);
+            // Unskinned hide overlay
+            drawHideOverlay(qx0, qy0, qw, qh);
+            // Classic bone-in roast cross-section (white femur bone + marrow dot!)
+            if (bg.sepHaunch > 0.05) {
+                ctx.fillStyle = '#6e1212';
+                ctx.fillRect(qx0, qy0 + 6, 8, qh - 12);
+                ctx.fillStyle = '#d94545';
+                ctx.fillRect(qx0 + 1, qy0 + 10, 6, qh - 20);
+                ctx.fillStyle = '#fff5e0';
+                ctx.fillRect(qx0 + 2, qy0 + 24, 5, 8);
+                ctx.fillStyle = '#701313';
+                ctx.fillRect(qx0 + 4, qy0 + 27, 2, 2);
+            }
+            if (bg.cuts[3].done) {
+                drawPixelText(ctx, 'HAUNCH', qx0 + qw / 2, qy0 + qh + 34, '#ffd66b', 1, 'center');
+            }
+        }
+
+        // Draw grade badges for completed cuts & pulsing guide for active cut
         for (let i = 0; i < bg.cuts.length; i++) {
             const c = bg.cuts[i];
             if (c.done) {
-                ctx.fillStyle = '#3b0c0c';
-                ctx.fillRect(c.x1 - 2, c.y1, 5, c.y2 - c.y1);
-                ctx.fillStyle = '#d94848';
-                ctx.fillRect(c.x1 - 1, c.y1, 2, c.y2 - c.y1);
-                drawPixelText(ctx, c.grade, c.x1, c.y1 - 14, c.col || '#ffd66b', 1, 'center');
+                if (c.dir === 'h') {
+                    drawPixelText(ctx, `SKIN: ${c.grade}`, 182, 134, c.col || '#ffd66b', 1, 'center');
+                } else {
+                    drawPixelText(ctx, c.grade, c.x1, 152 + (i % 2) * 11, c.col || '#ffd66b', 1, 'center');
+                }
             } else if (i === bg.cutIdx && !bg.done) {
-                // Pulsing dotted cut guide
                 const pulse = Math.sin(this.time * 9) > 0;
                 ctx.fillStyle = pulse ? '#ffd66b' : '#ffffff';
-                for (let dy = c.y1; dy < c.y2; dy += 10) {
-                    ctx.fillRect(c.x1 - 1, dy, 2, 5);
+                if (c.dir === 'h') {
+                    // Horizontal dotted skinning guide
+                    for (let dx = c.x1; dx < c.x2; dx += 10) {
+                        ctx.fillRect(dx, c.y1 - 1, 5, 2);
+                    }
+                    // Animated rightward arrow
+                    const ax = Math.floor(c.x1 + 10 + ((this.time * 110) % Math.max(20, c.x2 - c.x1 - 24)));
+                    ctx.fillStyle = '#ffd66b';
+                    ctx.fillRect(ax, c.y1 - 4, 2, 8);
+                    ctx.fillRect(ax + 2, c.y1 - 2, 2, 4);
+                    ctx.fillRect(ax + 4, c.y1 - 1, 2, 2);
+                } else {
+                    // Vertical dotted chop guide
+                    for (let dy = c.y1; dy < c.y2; dy += 10) {
+                        ctx.fillRect(c.x1 - 1, dy, 2, 5);
+                    }
+                    // Animated downward arrow
+                    const ay = Math.floor(c.y1 + 8 + ((this.time * 92) % Math.max(20, c.y2 - c.y1 - 20)));
+                    ctx.fillStyle = '#ffd66b';
+                    ctx.fillRect(c.x1 - 4, ay, 8, 2);
+                    ctx.fillRect(c.x1 - 2, ay + 2, 4, 2);
+                    ctx.fillRect(c.x1 - 1, ay + 4, 2, 2);
                 }
-                // Animated downward arrow indicator
-                const ay = Math.floor(c.y1 + 8 + ((this.time * 88) % Math.max(20, c.y2 - c.y1 - 20)));
-                ctx.fillStyle = '#ffd66b';
-                ctx.fillRect(c.x1 - 4, ay, 8, 2);
-                ctx.fillRect(c.x1 - 2, ay + 2, 4, 2);
-                ctx.fillRect(c.x1 - 1, ay + 4, 2, 2);
 
-                // START & END target circles
+                // START & END markers
                 ctx.fillStyle = '#78d4a2';
                 ctx.fillRect(c.x1 - 5, c.y1 - 5, 10, 10);
                 ctx.fillStyle = '#1d4a2d';
@@ -1999,13 +2367,13 @@ class PS1GoatPastureGame {
                 ctx.fillRect(c.x2 - 5, c.y2 - 5, 10, 10);
                 ctx.fillStyle = '#5c1a1a';
                 ctx.fillRect(c.x2 - 3, c.y2 - 3, 6, 6);
-                drawPixelText(ctx, 'END', c.x2, c.y2 + 8, '#ff7a7a', 1, 'center');
+                drawPixelText(ctx, 'END', c.x2, c.dir === 'h' ? c.y2 - 16 : c.y2 + 8, '#ff7a7a', 1, 'center');
             }
         }
 
         // Draw active swipe trail
         if (bg.slicing && bg.trail.length > 1) {
-            ctx.strokeStyle = '#ffffff';
+            ctx.strokeStyle = activeCut && activeCut.dir === 'h' ? '#fff3c4' : '#ffffff';
             ctx.lineWidth = 3;
             ctx.beginPath();
             ctx.moveTo(bg.trail[0].x, bg.trail[0].y);
@@ -2015,41 +2383,62 @@ class PS1GoatPastureGame {
             ctx.stroke();
         }
 
-        // Draw chunky pixel Butcher's Cleaver
+        // Draw tool: Skinning Knife (Step 1) or Heavy Butcher's Cleaver (Steps 2-4)
         if (!bg.done && activeCut) {
-            const cx = Math.round(bg.slicing ? bg.cleaverX : activeCut.x1 + 14);
-            const cy = Math.round(bg.slicing ? bg.cleaverY : activeCut.y1 - 4 + Math.sin(this.time * 6) * 3);
-            // Steel blade
-            ctx.fillStyle = '#7a8796';
-            ctx.fillRect(cx - 12, cy - 10, 22, 14);
-            ctx.fillStyle = '#cfd8e3';
-            ctx.fillRect(cx - 11, cy - 9, 20, 11);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(cx - 11, cy + 1, 20, 2);
-            // Hanging hole in blade
-            ctx.fillStyle = '#241e19';
-            ctx.fillRect(cx - 8, cy - 7, 3, 3);
-            // Wooden handle
-            ctx.fillStyle = '#472812';
-            ctx.fillRect(cx + 10, cy - 8, 12, 6);
-            ctx.fillStyle = '#7a4926';
-            ctx.fillRect(cx + 11, cy - 7, 10, 4);
+            const cx = Math.round(bg.slicing ? bg.cleaverX : activeCut.x1 + (activeCut.dir === 'h' ? 0 : 14));
+            const cy = Math.round(bg.slicing ? bg.cleaverY : activeCut.y1 - 6 + Math.sin(this.time * 6) * 3);
+            if (activeCut.dir === 'h') {
+                // Curved Skinning Knife
+                ctx.fillStyle = '#cfd8e3';
+                ctx.fillRect(cx - 12, cy - 3, 16, 4);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(cx - 14, cy - 1, 16, 2);
+                ctx.fillStyle = '#4a2b14';
+                ctx.fillRect(cx + 4, cy - 4, 11, 6);
+                ctx.fillStyle = '#7a4926';
+                ctx.fillRect(cx + 5, cy - 3, 9, 4);
+            } else {
+                // Heavy Butcher's Cleaver (crimson edge after cuts!)
+                ctx.fillStyle = '#7a8796';
+                ctx.fillRect(cx - 12, cy - 10, 22, 14);
+                ctx.fillStyle = '#cfd8e3';
+                ctx.fillRect(cx - 11, cy - 9, 20, 11);
+                ctx.fillStyle = bg.cutIdx >= 2 ? '#c92a2a' : '#ffffff';
+                ctx.fillRect(cx - 11, cy + 1, 20, 2);
+                ctx.fillStyle = '#241e19';
+                ctx.fillRect(cx - 8, cy - 7, 3, 3);
+                ctx.fillStyle = '#472812';
+                ctx.fillRect(cx + 10, cy - 8, 12, 6);
+                ctx.fillStyle = '#7a4926';
+                ctx.fillRect(cx + 11, cy - 7, 10, 4);
+            }
         }
 
-        // Draw chop sparks/particles
+        // Draw chop & peel particles
         for (const p of bg.particles) {
             ctx.fillStyle = p.col;
             ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 3, 3);
         }
 
+        // Brief impact flash inside chopping block
+        if (bg.flash > 0) {
+            ctx.fillStyle = `rgba(255, 220, 210, ${(bg.flash / 0.14) * 0.32})`;
+            ctx.fillRect(bx, by, bw, bh);
+        }
+
+        ctx.restore();
+
         // Footer controls / summary
         if (!bg.done) {
-            drawPixelText(ctx, `CUT ${bg.cutIdx + 1}/3 - HOLD & SWIPE DOWN`, W / 2, 370, '#cfc4a4', 1, 'center');
+            const hint = activeCut && activeCut.dir === 'h'
+                ? `STEP ${bg.cutIdx + 1}/4 - DRAG KNIFE LEFT TO RIGHT`
+                : `STEP ${bg.cutIdx + 1}/4 - CHOP CLEAVER TOP TO BOTTOM`;
+            drawPixelText(ctx, hint, W / 2, 370, '#cfc4a4', 1, 'center');
             if (bg.cutIdx === 0) {
                 drawPS1Button(ctx, 100, 396, 120, 28, 'CANCEL', { bg: '#362d24', hi: '#8a7964' });
                 this.addHit(100, 396, 120, 28, () => { this.butcherGame = null; this.audio.playClick(); });
             } else {
-                drawPixelText(ctx, 'KEEP SLICING TO FINISH!', W / 2, 404, '#e6c982', 1, 'center');
+                drawPixelText(ctx, 'FINISH DRESSING THE CARCASS!', W / 2, 404, '#e6c982', 1, 'center');
             }
         } else {
             drawPS1Box(ctx, 28, 366, 264, 34, '#1b1612', '#ffd66b');
