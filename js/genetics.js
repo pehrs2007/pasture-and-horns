@@ -248,7 +248,7 @@ export function createStarterGoats() {
     ];
 }
 
-export function breedGoats(gA, gB, tonicId = null, genderBias = null) {
+export function breedGoats(gA, gB, tonicId = null) {
     const a = gA.dna;
     const b = gB.dna;
     const gen = Math.max(gA.gen, gB.gen) + 1;
@@ -267,9 +267,7 @@ export function breedGoats(gA, gB, tonicId = null, genderBias = null) {
         return ((h % 360) + 360) % 360;
     };
 
-    let gender = (genderBias === 'buck' || genderBias === 'doe')
-        ? genderBias
-        : (Math.random() < 0.5 ? 'buck' : 'doe');
+    const gender = Math.random() < 0.5 ? 'buck' : 'doe';
     let goatType = Math.random() < 0.5 ? a.goatType : b.goatType;
     let silhouette = Math.random() < 0.5 ? (a.silhouette || 'standard') : (b.silhouette || 'standard');
     if (Math.random() < 0.18) silhouette = pick(SILHOUETTES);
