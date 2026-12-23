@@ -171,97 +171,417 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         addTri(tr, br, rr, colBot, em);
     };
 
-    if (mut === 'satyr') {
-        const skinMain = isDead ? [138, 124, 112] : [232, 186, 152];
-        const skinDark = isDead ? [110, 98, 88] : [198, 150, 116];
+    if (mut === 'satyr' || mut === 'moonshine_satyr' || mut === 'harpy_faun' || mut === 'uber_goat') {
+        const isUber = mut === 'uber_goat';
+        const isMoon = mut === 'moonshine_satyr';
+        const isHarpy = mut === 'harpy_faun';
+        const sc = isUber ? s * 1.16 : s;
+        const skinMain = isDead ? [138, 124, 112] : (isUber ? [246, 212, 164] : [232, 186, 152]);
+        const skinDark = isDead ? [110, 98, 88] : (isUber ? [214, 174, 124] : [198, 150, 116]);
         // Ensure goat bottom fur & matching top clearly contrast with human skin
-        const furMain  = isDead ? coatMain : contrastFromSkin(coatMain, skinMain, 0.52);
+        const furMain  = isDead ? coatMain : (isUber ? [168, 122, 34] : contrastFromSkin(coatMain, skinMain, 0.52));
         const furDark  = [Math.max(16, Math.round(furMain[0] * 0.74)), Math.max(14, Math.round(furMain[1] * 0.72)), Math.max(12, Math.round(furMain[2] * 0.70))];
-        const pelvisY = groundY + legH * 1.02 + idleBob;
-        const chestY = pelvisY + 0.48 * s;
-        const headY = chestY + 0.34 * s;
+        const satHover = (isUber || isHarpy) && !isDead ? (0.16 + Math.sin(time * (isHarpy ? 5.2 : 2.2)) * 0.07) : 0;
+        const pelvisY = groundY + legH * (isUber ? 1.08 : 1.02) + idleBob + satHover;
+        const chestY = pelvisY + 0.48 * sc;
+        const headY = chestY + 0.34 * sc;
 
         // Bipedal shaggy goat legs with reverse-bend hocks & cloven hooves
         for (const side of [-1, 1]) {
             const ph = side < 0 ? 0 : Math.PI;
-            const stride = isWalking ? Math.sin(walkPhase + ph) * 0.24 * s : (isDead ? 0 : Math.sin(time * 2.0 + ph) * 0.03);
-            const lift = isWalking ? Math.max(0, Math.cos(walkPhase + ph)) * 0.14 * s : 0;
-            const hip = [side * 0.16 * s, pelvisY - 0.04 * s, 0];
-            const knee = [side * 0.18 * s, pelvisY - legH * 0.36 + lift * 0.4, 0.12 * s + stride * 0.5];
-            const hock = [side * 0.17 * s, groundY + legH * 0.34 + lift * 0.7, -0.10 * s + stride * 0.7];
-            const foot = [side * 0.17 * s, groundY + 0.08 + lift, 0.04 * s + stride];
-            addTube(hip, knee, 0.12 * s, 0.095 * s, furMain, 5, coatEm);
-            addTube(knee, hock, 0.09 * s, 0.072 * s, furMain, 5, coatEm);
-            addTube(hock, foot, 0.068 * s, 0.058 * s, furDark, 4, coatEm);
-            addBox(foot[0], foot[1] - 0.04 * s, foot[2] + 0.03 * s, 0.11 * s, 0.09 * s, 0.14 * s, hoofCol);
+            const stride = isWalking ? Math.sin(walkPhase + ph) * 0.24 * sc : (isDead ? 0 : Math.sin(time * 2.0 + ph) * 0.03);
+            const lift = isWalking ? Math.max(0, Math.cos(walkPhase + ph)) * 0.14 * sc : 0;
+            const hip = [side * 0.16 * sc, pelvisY - 0.04 * sc, 0];
+            const knee = [side * 0.18 * sc, pelvisY - legH * 0.36 + lift * 0.4, 0.12 * sc + stride * 0.5];
+            const hock = [side * 0.17 * sc, groundY + legH * 0.34 + satHover + lift * 0.7, -0.10 * sc + stride * 0.7];
+            const foot = [side * 0.17 * sc, groundY + 0.08 + satHover + lift, 0.04 * sc + stride];
+            addTube(hip, knee, 0.12 * sc, 0.095 * sc, furMain, 5, isUber ? 0.22 : coatEm);
+            addTube(knee, hock, 0.09 * sc, 0.072 * sc, furMain, 5, isUber ? 0.22 : coatEm);
+            addTube(hock, foot, 0.068 * sc, 0.058 * sc, furDark, 4, coatEm);
+            addBox(foot[0], foot[1] - 0.04 * sc, foot[2] + 0.03 * sc, 0.11 * sc, 0.09 * sc, 0.14 * sc, isUber ? [232, 188, 66] : hoofCol, isUber ? 0.45 : 0);
         }
         // Shaggy goat hindquarters & wagging goat tail
-        addBox(0, pelvisY + 0.04 * s, 0, 0.42 * s, 0.24 * s, 0.28 * s, furMain, coatEm);
-        const wag = isDead ? 0 : Math.sin(time * 6.0 + goat.seed) * 0.12 * s;
-        addTube([0, pelvisY + 0.04 * s, -0.12 * s], [wag, pelvisY + 0.14 * s, -0.32 * s], 0.06 * s, 0.025 * s, furDark, 4);
+        addBox(0, pelvisY + 0.04 * sc, 0, 0.42 * sc, 0.24 * sc, 0.28 * sc, furMain, isUber ? 0.22 : coatEm);
+        const wag = isDead ? 0 : Math.sin(time * 6.0 + goat.seed) * 0.12 * sc;
+        addTube([0, pelvisY + 0.04 * sc, -0.12 * sc], [wag, pelvisY + 0.14 * sc, -0.32 * sc], 0.06 * sc, 0.025 * sc, furDark, 4);
 
         // Human upper torso & shoulders
         if (isDoe) {
-            // Female Satyr: covered in a goat-colored wool top (contrasted from skin) + single PS1 wedge chest
             const topCol = furMain;
             const topDark = furDark;
-            const beltCol = contrastFromSkin(coatPat, skinMain, 0.44);
-            addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.145 * s, 0.195 * s, topCol, 6, coatEm);
-            addBox(0, chestY - 0.03 * s, 0.01 * s, 0.40 * s, 0.17 * s, 0.21 * s, topCol, coatEm);
+            const beltCol = isUber ? [255, 224, 96] : contrastFromSkin(coatPat, skinMain, 0.44);
+            addTube([0, pelvisY + 0.12 * sc, 0], [0, chestY, 0], 0.145 * sc, 0.195 * sc, topCol, 6, isUber ? 0.22 : coatEm);
+            addBox(0, chestY - 0.03 * sc, 0.01 * sc, 0.40 * sc, 0.17 * sc, 0.21 * sc, topCol, isUber ? 0.22 : coatEm);
             for (const side of [-1, 1]) {
-                addBox(side * 0.13 * s, chestY + 0.06 * s, 0.01 * s, 0.075 * s, 0.08 * s, 0.19 * s, topDark, coatEm);
+                addBox(side * 0.13 * sc, chestY + 0.06 * sc, 0.01 * sc, 0.075 * sc, 0.08 * sc, 0.19 * sc, topDark, coatEm);
             }
-            addChestWedge(chestY - 0.055 * s, 0.115 * s, 0.185 * s, 0.08 * s, 0.125 * s, topCol, topDark, coatEm);
-            addBox(0, pelvisY + 0.14 * s, 0.0, 0.36 * s, 0.07 * s, 0.26 * s, beltCol);
+            addChestWedge(chestY - 0.055 * sc, 0.115 * sc, 0.185 * sc, 0.08 * sc, 0.125 * sc, topCol, topDark, isUber ? 0.22 : coatEm);
+            addBox(0, pelvisY + 0.14 * sc, 0.0, 0.36 * sc, 0.07 * sc, 0.26 * sc, beltCol, isUber ? 0.55 : 0);
         } else {
-            addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.17 * s, 0.22 * s, skinMain, 6);
-            addBox(0, chestY - 0.02 * s, 0.01 * s, 0.46 * s, 0.18 * s, 0.24 * s, skinMain);
+            addTube([0, pelvisY + 0.12 * sc, 0], [0, chestY, 0], 0.17 * sc, 0.22 * sc, skinMain, 6, isUber ? 0.14 : 0);
+            addBox(0, chestY - 0.02 * sc, 0.01 * sc, 0.46 * sc, 0.18 * sc, 0.24 * sc, skinMain, isUber ? 0.14 : 0);
+            if (isUber) addBox(0, pelvisY + 0.14 * sc, 0.0, 0.38 * sc, 0.07 * sc, 0.28 * sc, [255, 224, 96], 0.65);
         }
-        // Human arms swinging + pan-flute in right hand
+        // Human arms swinging + pan-flute (gilded on Uber-Goat)
         for (const side of [-1, 1]) {
-            const swing = isWalking ? Math.sin(walkPhase + (side < 0 ? Math.PI : 0)) * 0.20 * s : Math.sin(time * 2.2 + side) * 0.05 * s;
-            const sh = [side * (isDoe ? 0.23 : 0.26) * s, chestY + 0.02 * s, 0];
-            const el = [side * (isDoe ? 0.31 : 0.34) * s, chestY - 0.22 * s, 0.04 * s + swing * 0.5];
-            const ha = [side * (isDoe ? 0.25 : 0.28) * s, chestY - 0.42 * s, 0.16 * s + swing];
-            addTube(sh, el, (isDoe ? 0.062 : 0.072) * s, (isDoe ? 0.052 : 0.060) * s, skinMain, 5);
-            addTube(el, ha, (isDoe ? 0.050 : 0.058) * s, (isDoe ? 0.042 : 0.048) * s, skinDark, 5);
-            addBox(ha[0], ha[1], ha[2], 0.075 * s, 0.075 * s, 0.075 * s, skinMain);
-            if (side === 1 && !isDead) {
-                // Tiny wooden pan-flute
+            const swing = isWalking ? Math.sin(walkPhase + (side < 0 ? Math.PI : 0)) * 0.20 * sc : Math.sin(time * 2.2 + side) * 0.05 * sc;
+            const sh = [side * (isDoe ? 0.23 : 0.26) * sc, chestY + 0.02 * sc, 0];
+            const el = [side * (isDoe ? 0.31 : 0.34) * sc, chestY - 0.22 * sc, 0.04 * sc + swing * 0.5];
+            const ha = [side * (isDoe ? 0.25 : 0.28) * sc, chestY - 0.42 * sc, 0.16 * sc + swing];
+            addTube(sh, el, (isDoe ? 0.062 : 0.072) * sc, (isDoe ? 0.052 : 0.060) * sc, skinMain, 5);
+            addTube(el, ha, (isDoe ? 0.050 : 0.058) * sc, (isDoe ? 0.042 : 0.048) * sc, skinDark, 5);
+            addBox(ha[0], ha[1], ha[2], 0.075 * sc, 0.075 * sc, 0.075 * sc, skinMain);
+            if (side === 1 && !isDead && !isMoon) {
+                const pipeCol = isUber ? [255, 226, 98] : [218, 174, 96];
                 for (let r = 0; r < 4; r++) {
-                    const rh = (0.14 - r * 0.022) * s;
-                    addBox(ha[0] + (r - 1.5) * 0.028 * s, ha[1] + 0.02 * s, ha[2] + 0.06 * s, 0.022 * s, rh, 0.022 * s, [218, 174, 96], 0.15);
+                    const rh = (0.15 - r * 0.022) * sc;
+                    addBox(ha[0] + (r - 1.5) * 0.028 * sc, ha[1] + 0.02 * sc, ha[2] + 0.06 * sc, 0.022 * sc, rh, 0.022 * sc, pipeCol, isUber ? 0.7 : 0.15);
                 }
             }
         }
+        // MOONSHINE SATYR: Tiny rusted copper/tin still jug at hip + rising green/amber vapor wisps!
+        if (isMoon) {
+            const jx = -0.28 * sc, jy = pelvisY + 0.06 * sc, jz = 0.08 * sc;
+            addTube([jx, jy - 0.14 * sc, jz], [jx, jy + 0.10 * sc, jz], 0.11 * sc, 0.085 * sc, [168, 92, 48], 6, 0.1);
+            addTube([jx, jy + 0.10 * sc, jz], [jx, jy + 0.18 * sc, jz], 0.045 * sc, 0.035 * sc, [118, 72, 42], 5);
+            addTube([jx + 0.05 * sc, jy + 0.14 * sc, jz], [jx + 0.14 * sc, jy + 0.22 * sc, jz - 0.04 * sc], 0.018 * sc, 0.014 * sc, [196, 134, 62], 4);
+            if (!isDead) {
+                for (let v = 0; v < 4; v++) {
+                    const phase = (time * 1.4 + v * 0.25) % 1.0;
+                    const vx = jx + Math.sin(time * 3.5 + v * 1.9) * 0.08 * sc;
+                    const vy = jy + 0.22 * sc + phase * 0.55 * sc;
+                    const vz = jz + Math.cos(time * 2.8 + v) * 0.05 * sc;
+                    const vr = (0.045 - phase * 0.022) * sc;
+                    const vCol = v % 2 === 0 ? [142, 232, 92] : [244, 186, 68];
+                    addTri([vx, vy + vr, vz], [vx - vr, vy - vr, vz], [vx + vr, vy - vr, vz], vCol, 0.85);
+                }
+            }
+        }
+        // HARPY FAUN: Jagged low-poly feathered wings flapping on its back!
+        if (isHarpy) {
+            const flap = isDead ? 0.2 : Math.sin(time * 7.2 + goat.seed) * 0.52;
+            const wMain = [212, 198, 174];
+            const wTip  = [148, 128, 108];
+            for (const side of [-1, 1]) {
+                const root = [side * 0.14 * sc, chestY + 0.02 * sc, -0.14 * sc];
+                const mid  = [side * (0.58 + Math.cos(flap) * 0.16) * sc, chestY + (0.28 + Math.sin(flap) * 0.34) * sc, -0.26 * sc];
+                const tip  = [side * (1.02 + Math.cos(flap) * 0.18) * sc, chestY + (0.14 + Math.sin(flap) * 0.56) * sc, -0.20 * sc];
+                const low1 = [side * 0.42 * sc, chestY - 0.22 * sc, -0.22 * sc];
+                const low2 = [side * 0.78 * sc, chestY - 0.18 * sc + Math.sin(flap) * 0.32 * sc, -0.20 * sc];
+                addTri(root, mid, low1, wMain, 0.12);
+                addTri(mid, tip, low2, wTip, 0.12);
+                addTri(mid, low2, low1, wMain, 0.08);
+                // Jagged primary feather tips
+                addTri(tip, [tip[0] + side * 0.14 * sc, tip[1] - 0.12 * sc, tip[2]], low2, wTip, 0.15);
+            }
+        }
         // Human neck, head, hair, pointed ears & curled goat horns
-        addTube([0, chestY + 0.06 * s, 0], [0, headY - 0.10 * s, 0], 0.08 * s, 0.075 * s, skinDark, 5);
-        addBox(0, headY, 0.02 * s, 0.26 * s, 0.30 * s, 0.26 * s, skinMain);
-        addBox(0, headY + 0.13 * s, -0.01 * s, 0.28 * s, 0.10 * s, 0.28 * s, furDark);
+        addTube([0, chestY + 0.06 * sc, 0], [0, headY - 0.10 * sc, 0], 0.08 * sc, 0.075 * sc, skinDark, 5);
+        addBox(0, headY, 0.02 * sc, 0.26 * sc, 0.30 * sc, 0.26 * sc, skinMain);
+        addBox(0, headY + 0.13 * sc, -0.01 * sc, 0.28 * sc, 0.10 * sc, 0.28 * sc, furDark);
         if (isDoe) {
-            // Classic Lara Croft braided ponytail down the back
-            const bSway = isDead ? 0 : Math.sin(time * 2.6 + goat.seed) * 0.04 * s;
-            const b0 = [0, headY + 0.05 * s, -0.14 * s];
-            const b1 = [bSway, headY - 0.16 * s, -0.22 * s];
-            const b2 = [bSway * 1.6, headY - 0.38 * s, -0.20 * s];
-            addTube(b0, b1, 0.062 * s, 0.048 * s, furDark, 4);
-            addTube(b1, b2, 0.046 * s, 0.022 * s, furDark, 4);
+            const bSway = isDead ? 0 : Math.sin(time * 2.6 + goat.seed) * 0.04 * sc;
+            const b0 = [0, headY + 0.05 * sc, -0.14 * sc];
+            const b1 = [bSway, headY - 0.16 * sc, -0.22 * sc];
+            const b2 = [bSway * 1.6, headY - 0.38 * sc, -0.20 * sc];
+            addTube(b0, b1, 0.062 * sc, 0.048 * sc, furDark, 4);
+            addTube(b1, b2, 0.046 * sc, 0.022 * sc, furDark, 4);
         }
-        // Eyes, nose, pointed ears, horns (and goatee ONLY on male satyrs)
         for (const side of [-1, 1]) {
-            addBox(side * 0.065 * s, headY + 0.03 * s, 0.155 * s, 0.045 * s, 0.035 * s, 0.02 * s, [240, 238, 228]);
-            addBox(side * 0.065 * s, headY + 0.03 * s, 0.166 * s, 0.024 * s, 0.024 * s, 0.015 * s, [28, 24, 24]);
-            addTri([side * 0.13 * s, headY + 0.02 * s, 0], [side * 0.24 * s, headY + 0.08 * s, -0.03 * s], [side * 0.13 * s, headY - 0.04 * s, 0], skinDark);
-            // Sweeping goat horns
-            const h0 = [side * 0.08 * s, headY + 0.15 * s, 0.04 * s];
-            const h1 = [side * 0.19 * s, headY + 0.30 * s, -0.06 * s];
-            const h2 = [side * 0.26 * s, headY + 0.22 * s, -0.22 * s];
-            addTube(h0, h1, 0.046 * s, 0.034 * s, hornCol, 5, dna.hornGlow * 0.3);
-            addTube(h1, h2, 0.034 * s, 0.014 * s, hornTip, 4, dna.hornGlow * 0.5);
+            addBox(side * 0.065 * sc, headY + 0.03 * sc, 0.155 * sc, 0.045 * sc, 0.035 * sc, 0.02 * sc, [240, 238, 228]);
+            addBox(side * 0.065 * sc, headY + 0.03 * sc, 0.166 * sc, 0.024 * sc, 0.024 * sc, 0.015 * sc, isUber ? [255, 214, 72] : [28, 24, 24], isUber ? 0.9 : 0);
+            addTri([side * 0.13 * sc, headY + 0.02 * sc, 0], [side * 0.24 * sc, headY + 0.08 * sc, -0.03 * sc], [side * 0.13 * sc, headY - 0.04 * sc, 0], skinDark);
+            const h0 = [side * 0.08 * sc, headY + 0.15 * sc, 0.04 * sc];
+            const h1 = [side * 0.19 * sc, headY + 0.30 * sc, -0.06 * sc];
+            const h2 = [side * 0.26 * sc, headY + 0.22 * sc, -0.22 * sc];
+            addTube(h0, h1, 0.046 * sc, 0.034 * sc, isUber ? [255, 224, 96] : hornCol, 5, isUber ? 0.7 : dna.hornGlow * 0.3);
+            addTube(h1, h2, 0.034 * sc, 0.014 * sc, isUber ? [255, 248, 178] : hornTip, 4, isUber ? 0.85 : dna.hornGlow * 0.5);
         }
-        addBox(0, headY - 0.01 * s, 0.16 * s, 0.045 * s, 0.07 * s, 0.05 * s, skinDark);
+        addBox(0, headY - 0.01 * sc, 0.16 * sc, 0.045 * sc, 0.07 * sc, 0.05 * sc, skinDark);
         if (!isDoe) {
-            addTube([0, headY - 0.14 * s, 0.12 * s], [0, headY - 0.26 * s, 0.14 * s], 0.055 * s, 0.015 * s, furDark, 4);
+            addTube([0, headY - 0.14 * sc, 0.12 * sc], [0, headY - 0.26 * sc, 0.14 * sc], 0.055 * sc, 0.015 * sc, furDark, 4);
+        }
+        // UBER-GOAT: Crisp geometric hexagonal golden halo behind head!
+        if (isUber && !isDead) {
+            const hR = 0.34 * sc;
+            const hc = [0, headY + 0.08 * sc, -0.18 * sc];
+            for (let i = 0; i < 6; i++) {
+                const a0 = time * 0.6 + (i / 6) * Math.PI * 2;
+                const a1 = time * 0.6 + ((i + 1) / 6) * Math.PI * 2;
+                addTube(
+                    [hc[0] + Math.cos(a0) * hR, hc[1] + Math.sin(a0) * hR, hc[2]],
+                    [hc[0] + Math.cos(a1) * hR, hc[1] + Math.sin(a1) * hR, hc[2]],
+                    0.026 * sc, 0.026 * sc, [255, 232, 108], 4, 0.95
+                );
+            }
+        }
+        return tris;
+    }
+
+    // 3. CULT LEADER (SHUB-GOAT): Hooded dark-robed satyr with wriggling tentacles from sleeves & hood
+    if (mut === 'cult_leader') {
+        const robeDark = isDead ? [56, 50, 62] : [36, 22, 52];
+        const robeTrim = isDead ? [78, 68, 86] : [132, 46, 168];
+        const tentCol  = isDead ? [68, 82, 76] : [64, 174, 148];
+        const pelvisY  = groundY + legH * 0.98 + idleBob;
+        const chestY   = pelvisY + 0.48 * s;
+        const headY    = chestY + 0.32 * s;
+        // Hooves peeking beneath long dark cult robe
+        for (const side of [-1, 1]) {
+            const stride = isWalking ? Math.sin(walkPhase + (side < 0 ? 0 : Math.PI)) * 0.18 * s : 0;
+            addBox(side * 0.15 * s, groundY + 0.05 * s, 0.04 * s + stride, 0.11 * s, 0.10 * s, 0.15 * s, hoofCol);
+        }
+        // Dark occult robe cone & torso
+        addTube([0, groundY + 0.10 * s, 0], [0, chestY + 0.06 * s, 0], 0.34 * s, 0.22 * s, robeDark, 6, 0.06);
+        addBox(0, chestY - 0.18 * s, 0.21 * s, 0.08 * s, 0.56 * s, 0.05 * s, robeTrim, 0.35);
+        // Wide sleeves with wriggling low-poly tentacles peeking out!
+        for (const side of [-1, 1]) {
+            const sh = [side * 0.24 * s, chestY + 0.02 * s, 0];
+            const cuff = [side * 0.36 * s, chestY - 0.32 * s, 0.14 * s];
+            addTube(sh, cuff, 0.095 * s, 0.11 * s, robeDark, 5);
+            for (let t = 0; t < 3; t++) {
+                const w = isDead ? 0 : Math.sin(time * 4.8 + t * 1.9 + side) * 0.06 * s;
+                const tEnd = [cuff[0] + side * (0.08 + t * 0.03) * s + w, cuff[1] - 0.18 * s, cuff[2] + 0.08 * s + w];
+                addTube(cuff, tEnd, 0.028 * s, 0.010 * s, tentCol, 4, 0.45);
+            }
+        }
+        // Pointed occult hood, glowing violet eyes, horns poking out & tiny face tentacles!
+        addBox(0, headY, 0.0, 0.32 * s, 0.34 * s, 0.32 * s, robeDark);
+        addTube([0, headY + 0.14 * s, -0.02 * s], [0, headY + 0.36 * s, -0.14 * s], 0.17 * s, 0.03 * s, robeDark, 5);
+        addBox(0, headY - 0.02 * s, 0.155 * s, 0.20 * s, 0.22 * s, 0.04 * s, [14, 10, 18]);
+        for (const side of [-1, 1]) {
+            addBox(side * 0.055 * s, headY + 0.03 * s, 0.18 * s, 0.036 * s, 0.026 * s, 0.02 * s, [224, 96, 255], 0.95);
+            const h0 = [side * 0.10 * s, headY + 0.16 * s, 0.02 * s];
+            const h1 = [side * 0.24 * s, headY + 0.32 * s, -0.08 * s];
+            addTube(h0, h1, 0.042 * s, 0.016 * s, hornCol, 4, 0.4);
+        }
+        for (let t = -1; t <= 1; t++) {
+            const w = isDead ? 0 : Math.sin(time * 5.2 + t * 2.1) * 0.04 * s;
+            addTube([t * 0.05 * s, headY - 0.08 * s, 0.16 * s], [t * 0.07 * s + w, headY - 0.22 * s, 0.20 * s], 0.024 * s, 0.008 * s, tentCol, 4, 0.5);
+        }
+        return tris;
+    }
+
+    // 4. THE TAXPAYER: Suspiciously human-proportioned satyr in grey trousers, necktie, clipboard & tiny horns
+    if (mut === 'taxpayer') {
+        const skinMain = isDead ? [138, 124, 112] : [228, 188, 158];
+        const skinDark = isDead ? [110, 98, 88] : [196, 156, 126];
+        const trouser  = [88, 94, 104];
+        const shirtCol = [226, 226, 222];
+        const tieCol   = [184, 38, 42];
+        const pelvisY  = groundY + legH * 1.04 + idleBob;
+        const chestY   = pelvisY + 0.50 * s;
+        const headY    = chestY + 0.32 * s;
+        // Blocky grey trousers & dress shoes/hooves
+        for (const side of [-1, 1]) {
+            const ph = side < 0 ? 0 : Math.PI;
+            const stride = isWalking ? Math.sin(walkPhase + ph) * 0.20 * s : 0;
+            addBox(side * 0.12 * s, groundY + legH * 0.52, stride * 0.5, 0.16 * s, legH * 0.92, 0.17 * s, trouser);
+            addBox(side * 0.12 * s, groundY + 0.06 * s, 0.04 * s + stride, 0.13 * s, 0.09 * s, 0.20 * s, [38, 36, 38]);
+        }
+        addBox(0, pelvisY + 0.02 * s, 0, 0.40 * s, 0.18 * s, 0.24 * s, trouser);
+        // Crisp white dress shirt + red necktie
+        addBox(0, (pelvisY + chestY) * 0.5 + 0.04 * s, 0, 0.42 * s, 0.44 * s, 0.24 * s, shirtCol);
+        addBox(0, chestY - 0.12 * s, 0.13 * s, 0.06 * s, 0.32 * s, 0.03 * s, tieCol);
+        addTri([-0.03 * s, chestY - 0.28 * s, 0.145 * s], [0.03 * s, chestY - 0.28 * s, 0.145 * s], [0, chestY - 0.35 * s, 0.145 * s], tieCol);
+        // Arms + Clipboard in right hand!
+        for (const side of [-1, 1]) {
+            const swing = isWalking ? Math.sin(walkPhase + (side < 0 ? Math.PI : 0)) * 0.16 * s : 0;
+            const sh = [side * 0.25 * s, chestY, 0];
+            const ha = [side * 0.25 * s, chestY - 0.36 * s, (side === 1 ? 0.20 : 0.05 + swing) * s];
+            addTube(sh, ha, 0.065 * s, 0.055 * s, shirtCol, 4);
+            addBox(ha[0], ha[1], ha[2], 0.07 * s, 0.07 * s, 0.07 * s, skinMain);
+            if (side === 1) {
+                // Wooden clipboard with tax form paper
+                addBox(ha[0] + 0.02 * s, ha[1] + 0.04 * s, ha[2] + 0.06 * s, 0.20 * s, 0.26 * s, 0.03 * s, [136, 94, 54]);
+                addBox(ha[0] + 0.02 * s, ha[1] + 0.04 * s, ha[2] + 0.08 * s, 0.16 * s, 0.21 * s, 0.015 * s, [242, 240, 232]);
+            }
+        }
+        // Suspiciously human head with neat hair & tiny barely-visible nub horns
+        addTube([0, chestY + 0.08 * s, 0], [0, headY - 0.10 * s, 0], 0.075 * s, 0.07 * s, skinDark, 5);
+        addBox(0, headY, 0.01 * s, 0.25 * s, 0.28 * s, 0.24 * s, skinMain);
+        addBox(0, headY + 0.12 * s, -0.01 * s, 0.27 * s, 0.09 * s, 0.26 * s, [68, 58, 52]);
+        for (const side of [-1, 1]) {
+            addBox(side * 0.06 * s, headY + 0.03 * s, 0.135 * s, 0.042 * s, 0.028 * s, 0.018 * s, [28, 28, 34]);
+            // Tiny barely-visible horns!
+            addTube([side * 0.07 * s, headY + 0.15 * s, 0.04 * s], [side * 0.09 * s, headY + 0.21 * s, 0.02 * s], 0.022 * s, 0.008 * s, hornCol, 4);
+        }
+        return tris;
+    }
+
+    // 5. DIOGENES GOAT (THE CYNIC): Goat-monk peeking out of overturned wooden barrel with dim crooked halo
+    if (mut === 'diogenes') {
+        const woodMain = [126, 82, 46];
+        const woodDark = [88, 54, 28];
+        const ironCol  = [62, 66, 72];
+        const skinMain = isDead ? [138, 124, 112] : [224, 184, 148];
+        const bY = groundY + 0.38 * s;
+        // Overturned horizontal wooden barrel (staves + 2 iron hoops)
+        addTube([0, bY, -0.52 * s], [0, bY, 0.34 * s], 0.42 * s, 0.46 * s, woodMain, 8);
+        addTube([0, bY, -0.34 * s], [0, bY, -0.26 * s], 0.45 * s, 0.45 * s, ironCol, 8);
+        addTube([0, bY, 0.16 * s], [0, bY, 0.24 * s], 0.47 * s, 0.47 * s, ironCol, 8);
+        // Dark interior of open front barrel mouth
+        addBox(0, bY, 0.32 * s, 0.62 * s, 0.62 * s, 0.06 * s, [24, 16, 12]);
+        // Goat-monk torso & head peeking out the barrel opening
+        const peekBob = isDead ? 0 : Math.sin(time * 2.0) * 0.03 * s;
+        const headY = bY + 0.18 * s + peekBob;
+        addBox(0, bY - 0.06 * s, 0.36 * s, 0.38 * s, 0.30 * s, 0.26 * s, woodDark);
+        addBox(0, headY, 0.46 * s, 0.28 * s, 0.28 * s, 0.28 * s, coatMain);
+        addBox(0, headY - 0.04 * s, 0.62 * s, 0.18 * s, 0.14 * s, 0.16 * s, coatDark);
+        for (const side of [-1, 1]) {
+            addBox(side * 0.09 * s, headY + 0.04 * s, 0.60 * s, 0.045 * s, 0.026 * s, 0.02 * s, [30, 24, 20]);
+            addTube([side * 0.08 * s, headY + 0.14 * s, 0.44 * s], [side * 0.18 * s, headY + 0.30 * s, 0.34 * s], 0.042 * s, 0.015 * s, hornCol, 4);
+            // Front hooves resting lazily on barrel rim
+            addBox(side * 0.18 * s, bY - 0.24 * s, 0.44 * s, 0.11 * s, 0.09 * s, 0.14 * s, hoofCol);
+        }
+        // Shaggy cynic beard
+        addTube([0, headY - 0.14 * s, 0.60 * s], [0, headY - 0.32 * s, 0.64 * s], 0.065 * s, 0.018 * s, coatDark, 4);
+        // Dim, crooked golden halo tilted sideways!
+        const hC = [0.06 * s, headY + 0.28 * s, 0.42 * s];
+        for (let i = 0; i < 8; i++) {
+            const a0 = (i / 8) * Math.PI * 2;
+            const a1 = ((i + 1) / 8) * Math.PI * 2;
+            let p0 = rotZ([Math.cos(a0) * 0.26 * s, 0, Math.sin(a0) * 0.26 * s], 0.38);
+            let p1 = rotZ([Math.cos(a1) * 0.26 * s, 0, Math.sin(a1) * 0.26 * s], 0.38);
+            addTube([hC[0] + p0[0], hC[1] + p0[1], hC[2] + p0[2]], [hC[0] + p1[0], hC[1] + p1[1], hC[2] + p1[2]], 0.022 * s, 0.022 * s, [196, 168, 72], 4, 0.42);
+        }
+        return tris;
+    }
+
+    // 6. BIBLICAL SERAPH: Floating horned core + 6 oversized rhythmically flapping wings dotted with pixel eyes
+    if (mut === 'biblical_seraph') {
+        const goldCol = isDead ? [142, 128, 92] : [255, 224, 96];
+        const wingCol = isDead ? [156, 150, 138] : [248, 242, 224];
+        const wingShd = isDead ? [120, 114, 102] : [228, 206, 146];
+        const cY = groundY + 0.84 * s + (isDead ? 0 : Math.sin(time * 2.4) * 0.09);
+        // Blazing horned core with central watching eye
+        addBox(0, cY, 0, 0.34 * s, 0.38 * s, 0.34 * s, goldCol, 0.85);
+        addBox(0, cY, 0.18 * s, 0.18 * s, 0.12 * s, 0.04 * s, [255, 255, 246], 1.0);
+        addBox(0, cY, 0.205 * s, 0.07 * s, 0.09 * s, 0.03 * s, [255, 168, 32], 1.0);
+        for (const side of [-1, 1]) {
+            addTube([side * 0.12 * s, cY + 0.16 * s, 0], [side * 0.32 * s, cY + 0.44 * s, -0.06 * s], 0.05 * s, 0.015 * s, [255, 244, 162], 4, 0.9);
+        }
+        // 6 oversized rhythmically flapping wings (sweep in front of center core on beat!)
+        const beat = isDead ? 0 : Math.sin(time * 3.8);
+        const wingPairs = [
+            { yOff:  0.26 * s, tilt:  0.55, span: 1.08 * s, phase: 0.0 },
+            { yOff:  0.00 * s, tilt:  0.00, span: 1.24 * s, phase: 0.25 },
+            { yOff: -0.24 * s, tilt: -0.52, span: 1.04 * s, phase: 0.5 }
+        ];
+        for (const wp of wingPairs) {
+            const sweep = isDead ? 0.3 : Math.sin(time * 3.8 + wp.phase);
+            // When sweep > 0.35 wings fold forward over center; when sweep < 0 they spread wide open!
+            const fwdZ = sweep * 0.52 * s;
+            const spread = (1.0 - Math.max(0, sweep) * 0.55) * wp.span;
+            for (const side of [-1, 1]) {
+                const root = [side * 0.16 * s, cY + wp.yOff, 0];
+                const mid  = [side * spread * 0.55, cY + wp.yOff + wp.tilt * 0.42 * s, fwdZ * 0.7];
+                const tip  = [side * spread, cY + wp.yOff + wp.tilt * 0.72 * s, fwdZ];
+                const bot  = [side * spread * 0.52, cY + wp.yOff - 0.24 * s + wp.tilt * 0.22 * s, fwdZ * 0.6];
+                addTri(root, mid, bot, wingCol, 0.45);
+                addTri(mid, tip, bot, wingShd, 0.35);
+                // Pixel eyes dotted across the wing surface
+                const ex = (root[0] + mid[0] + tip[0]) / 3;
+                const ey = (root[1] + mid[1] + bot[1]) / 3;
+                const ez = (root[2] + tip[2]) * 0.5 + 0.04 * s;
+                addBox(ex, ey, ez, 0.11 * s, 0.065 * s, 0.05 * s, [255, 252, 240], 0.95);
+                addBox(ex, ey, ez + 0.025 * s, 0.045 * s, 0.045 * s, 0.03 * s, [42, 24, 16]);
+            }
+        }
+        return tris;
+    }
+
+    // 7. THE DEMIURGE: Classic Gnostic serpentine/coiled Demiurge body with a GOAT HEAD,
+    //    unblinking central eye, inside inverted dark-purple & gold rotating rings!
+    if (mut === 'demiurge') {
+        const purpDark = isDead ? [64, 54, 72] : [48, 20, 76];
+        const purpGlow = isDead ? [92, 76, 104] : [132, 54, 198];
+        const goldCol  = isDead ? [136, 122, 82] : [248, 204, 72];
+        const goldEm   = isDead ? 0.1 : 0.88;
+        const floatY   = isDead ? (groundY + 0.35) : (groundY + 0.58 + Math.sin(time * 1.9) * 0.08);
+        const headY    = floatY + 0.54 * s;
+
+        // Sinuous coiled serpentine Demiurge (Yaldabaoth) body with gilded ventral plates
+        const coils = 8;
+        let prevPt = null;
+        for (let i = 0; i <= coils; i++) {
+            const t = i / coils;
+            const ang = t * Math.PI * 2.6 + (isDead ? 0 : time * 1.6);
+            const r = (1 - t) * 0.34 * s;
+            const pt = [Math.cos(ang) * r, floatY - 0.34 * s + t * 0.72 * s, Math.sin(ang) * r];
+            if (prevPt) {
+                const rad0 = (0.06 + t * 0.12) * s;
+                const rad1 = (0.08 + t * 0.13) * s;
+                addTube(prevPt, pt, rad0, rad1, i % 2 === 0 ? purpDark : purpGlow, 6, 0.25);
+                addBox((prevPt[0] + pt[0]) * 0.5, (prevPt[1] + pt[1]) * 0.5, (prevPt[2] + pt[2]) * 0.5 + rad1 * 0.65, rad1 * 0.9, rad1 * 0.6, 0.04 * s, goldCol, 0.55);
+            }
+            prevPt = pt;
+        }
+        // Radiant archon mane/collar framing the Goat Head
+        for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            const p0 = [Math.cos(a) * 0.20 * s, headY - 0.10 * s, Math.sin(a) * 0.16 * s];
+            const p1 = [Math.cos(a) * 0.42 * s, headY - 0.02 * s, Math.sin(a) * 0.26 * s];
+            addTube(p0, p1, 0.036 * s, 0.012 * s, i % 2 === 0 ? goldCol : purpGlow, 4, 0.75);
+        }
+        // GOAT HEAD on the Demiurge (elongated caprine skull, sweeping dark-gold horns, single unblinking eye!)
+        addBox(0, headY + 0.02 * s, 0.04 * s, 0.32 * s, 0.32 * s, 0.34 * s, purpDark, 0.22);
+        addBox(0, headY - 0.06 * s, 0.26 * s, 0.20 * s, 0.16 * s, 0.24 * s, purpGlow, 0.25);
+        addTube([0, headY - 0.16 * s, 0.26 * s], [0, headY - 0.34 * s, 0.30 * s], 0.06 * s, 0.014 * s, goldCol, 4, 0.5);
+        // Single unblinking cosmic eye right on the brow/face
+        addBox(0, headY + 0.06 * s, 0.23 * s, 0.18 * s, 0.11 * s, 0.05 * s, [255, 250, 232], 1.0);
+        addBox(0, headY + 0.06 * s, 0.265 * s, 0.075 * s, 0.085 * s, 0.03 * s, [255, 196, 36], 1.0);
+        addBox(0, headY + 0.06 * s, 0.285 * s, 0.028 * s, 0.075 * s, 0.02 * s, [18, 8, 28]);
+        for (const side of [-1, 1]) {
+            // Goat ears + grand curved archon horns
+            addTri([side * 0.16 * s, headY + 0.04 * s, 0.02 * s], [side * 0.36 * s, headY - 0.02 * s, -0.04 * s], [side * 0.16 * s, headY - 0.06 * s, 0.02 * s], purpGlow, 0.25);
+            const h0 = [side * 0.10 * s, headY + 0.16 * s, 0.04 * s];
+            const h1 = [side * 0.28 * s, headY + 0.42 * s, -0.10 * s];
+            const h2 = [side * 0.38 * s, headY + 0.30 * s, -0.34 * s];
+            addTube(h0, h1, 0.056 * s, 0.038 * s, goldCol, 5, goldEm * 0.8);
+            addTube(h1, h2, 0.038 * s, 0.014 * s, purpGlow, 4, 0.7);
+        }
+        // Inverted dark-purple and gold rotating cosmic rings
+        if (!isDead) {
+            const rcY = floatY + 0.22 * s;
+            const specs = [
+                { r: 0.96 * s, tx: 0.65, tz: -0.45, spd: -1.1, col: purpGlow, em: 0.8 },
+                { r: 1.14 * s, tx: -0.58, tz: 0.52, spd: 0.85, col: goldCol, em: goldEm }
+            ];
+            for (const rs of specs) {
+                const segs = 12;
+                const spin = time * rs.spd;
+                const rpt = (a) => {
+                    let pt = [Math.cos(a) * rs.r, 0, Math.sin(a) * rs.r];
+                    pt = rotX(pt, rs.tx);
+                    pt = rotZ(pt, rs.tz);
+                    return [pt[0], pt[1] + rcY, pt[2]];
+                };
+                for (let i = 0; i < segs; i++) {
+                    addTube(rpt(spin + (i / segs) * Math.PI * 2), rpt(spin + ((i + 1) / segs) * Math.PI * 2), 0.026 * s, 0.026 * s, rs.col, 4, rs.em);
+                }
+            }
+        }
+        return tris;
+    }
+
+    // 9. NIRVANA: Ascending column of glowing golden low-poly rings!
+    if (mut === 'nirvana') {
+        const goldCol = [255, 232, 110];
+        for (let r = 0; r < 5; r++) {
+            const phase = (time * 0.9 + r * 0.2) % 1.0;
+            const ry = groundY + 0.18 + phase * 1.55;
+            const rad = (0.58 - phase * 0.34) * s;
+            const segs = 10;
+            for (let i = 0; i < segs; i++) {
+                const a0 = time * (1.2 + r * 0.3) + (i / segs) * Math.PI * 2;
+                const a1 = time * (1.2 + r * 0.3) + ((i + 1) / segs) * Math.PI * 2;
+                addTube(
+                    [Math.cos(a0) * rad, ry, Math.sin(a0) * rad],
+                    [Math.cos(a1) * rad, ry, Math.sin(a1) * rad],
+                    0.028 * s, 0.028 * s, goldCol, 4, 1.0
+                );
+            }
         }
         return tris;
     }

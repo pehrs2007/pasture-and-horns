@@ -1,10 +1,10 @@
 // PASTURE & HORNS — Unified PS1 Canvas Pasture, Wooden Goat Pen, 12-Slot Meat Fridge, Rare Dealers & Shooting Range
 import {
-    createStarterGoats, breedGoats, createSatyrGoat, getTier, getWeirdnessScore,
+    createStarterGoats, breedGoats, createSatyrGoat, createNormalRecruitGoat, getTier, getWeirdnessScore,
     getGoatValue, getButcherYield, createMeatCut, createMincedMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
-} from './genetics.js?v=satyr1';
-import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=satyr5';
+} from './genetics.js?v=hybrids1';
+import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=hybrids1';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
 import { CozyAudio } from './cozyaudio.js?v=range1';
 
@@ -185,6 +185,9 @@ class PS1GoatPastureGame {
         this.selectedBreedTonic = null;
         this.rangeCount = 0;       // Shooting range minigame runs completed (4 unlocks Shotgun!)
         this.hasShotgun = false;   // Unlocked from Rednecks after 4 range runs
+        this.occultSoldCount = 0;  // Hidden counter: selling OCCULT MINCE turns buyers into robed cultists!
+        this.sheriffHeat = 0;      // Local inspector/sheriff heat meter (spiked by harvesting The Taxpayer)
+        this.nirvanaEffects = [];  // Ascending golden ring columns when Nirvana spawns!
         this.orders = [this.rollOrder(), this.rollOrder()];
         this.activeOrderIdx = 0;
         this.npcHappyTimer = 0;
@@ -232,6 +235,7 @@ class PS1GoatPastureGame {
         return {
             tin_cans: 1,
             growth_milk: 1,
+            golden_ring: 0,
             ocular_shot: 0,
             seraph_shot: 0,
             ophanim_shot: 0,
@@ -247,6 +251,31 @@ class PS1GoatPastureGame {
         return this.fridge.find(m => m.id === this.selectedMeatId) || this.fridge[0];
     }
 
+    applyCultistShift(ord) {
+        if (!ord || ord.isRedneck || ord.isForeignGuy) return ord;
+        const c = this.occultSoldCount || 0;
+        if (c <= 0) return ord;
+        const chance = Math.min(1.0, c * 0.34);
+        if (Math.random() > chance) return ord;
+        const cultNames = ['SHUB ACOLYTE', 'ROBED CANTOR', 'DARK CHOIR', 'BLACK BROTHER', 'HIGH CULTIST'];
+        const cultWho = cultNames[Math.floor(Math.random() * cultNames.length)];
+        return {
+            ...ord,
+            who: cultWho,
+            color: '#b478ff',
+            isCultist: true,
+            npc: {
+                ...(ord.npc || {}),
+                hat: 'hood',
+                hatCol: [34, 20, 48],
+                robe: [38, 22, 54],
+                shirt: [26, 14, 38],
+                trim: [148, 52, 186],
+                glowEyes: [224, 96, 255]
+            }
+        };
+    }
+
     rollOrder(excludeWho = null, allowSpecial = true) {
         const hasMutMeat = this.fridge.some(m => m.mutation && m.mutation !== 'none');
         const hasEzekiel = this.fridge.some(m => ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(m.mutation));
@@ -259,7 +288,7 @@ class PS1GoatPastureGame {
             const roll = Math.random();
             // Very rare event (~6% chance): Foreign guy wants to 'borrow' a goat!
             const foreignChance = (excludeWho !== FOREIGN_GUY.who) ? 0.06 : 0;
-            // Redneck visitor (~28% chance; or higher ~55% when ready to gift the Shotgun after 4 range runs!)
+            // Redneck visitor (~26% chance; or higher ~52% when ready to gift the Shotgun after 4 range runs!)
             const redneckChance = (this.rangeCount >= 4 && !this.hasShotgun) ? 0.52 : 0.26;
             if (roll < foreignChance) {
                 return { ...FOREIGN_GUY };
@@ -278,7 +307,7 @@ class PS1GoatPastureGame {
                 if (!hasEzekiel) dPool = dPool.filter(d => d.rewardId !== 'void_shot');
                 if (!hasMutMeat) dPool = dPool.filter(d => d.rewardId !== 'normal_shot');
                 if (genMax < 2) dPool = dPool.filter(d => !['tentacle_shot', 'hexapod_shot'].includes(d.rewardId));
-                if (dPool.length) return dPool[Math.floor(Math.random() * dPool.length)];
+                if (dPool.length) return this.applyCultistShift(dPool[Math.floor(Math.random() * dPool.length)]);
             }
         }
 
@@ -286,7 +315,7 @@ class PS1GoatPastureGame {
         if (genMax < 2 && !hasMutMeat) {
             pool = pool.filter(o => !['NIGHT HERDER', 'STARGAZER'].includes(o.who));
         }
-        return pool[Math.floor(Math.random() * pool.length)];
+        return this.applyCultistShift(pool[Math.floor(Math.random() * pool.length)]);
     }
 
     rollStorefrontPair() {
@@ -314,6 +343,8 @@ class PS1GoatPastureGame {
                     this.coins = typeof d.coins === 'number' ? d.coins : 40;
                     this.rangeCount = typeof d.rangeCount === 'number' ? d.rangeCount : 0;
                     this.hasShotgun = !!d.hasShotgun;
+                    this.occultSoldCount = typeof d.occultSoldCount === 'number' ? d.occultSoldCount : 0;
+                    this.sheriffHeat = typeof d.sheriffHeat === 'number' ? d.sheriffHeat : 0;
                     if (d.inventory) this.inventory = { ...this.inventory, ...d.inventory };
                     if (Array.isArray(d.discovered)) this.discovered = new Set(d.discovered);
                     return;
@@ -325,6 +356,8 @@ class PS1GoatPastureGame {
         this.selectedMeatId = null;
         this.rangeCount = 0;
         this.hasShotgun = false;
+        this.occultSoldCount = 0;
+        this.sheriffHeat = 0;
         this.penWalls = this.defaultPenWalls();
         this.ensureSlots();
         this.ensurePenState();
@@ -525,6 +558,7 @@ class PS1GoatPastureGame {
         return {
             growthBoost: neighbors.some(n => n.dna.goatType === 'shepherd'),
             calmsBilly: neighbors.some(n => n.dna.goatType === 'clover'),
+            seraphAura: neighbors.some(n => n.dna.mutation === 'biblical_seraph'),
             ramNeighbor: neighbors.find(n => n.dna.goatType === 'ram') || null,
             neighbors
         };
@@ -543,6 +577,8 @@ class PS1GoatPastureGame {
                 coins: this.coins,
                 rangeCount: this.rangeCount,
                 hasShotgun: this.hasShotgun,
+                occultSoldCount: this.occultSoldCount,
+                sheriffHeat: this.sheriffHeat,
                 inventory: this.inventory,
                 discovered: Array.from(this.discovered)
             }));
@@ -898,6 +934,11 @@ class PS1GoatPastureGame {
     feedHaySelected() {
         const g = this.getSelected();
         if (g.dead) { this.showToast('GOAT HAS PASSED - CLEAR PEN'); return; }
+        if (g.dna.mutation === 'taxpayer') {
+            this.showToast('THE TAXPAYER REFUSES TO EAT GRASS!');
+            this.audio.playClick();
+            return;
+        }
         if (this.hayCooldown > 0) return;
         this.hayCooldown = 0.8;
         this.audio.playHay();
@@ -1211,7 +1252,23 @@ class PS1GoatPastureGame {
         child.courtTimer = 0;
     }
 
+    handleNirvanaSpawn(child, nearGoat = null) {
+        this.inventory.golden_ring = (this.inventory.golden_ring || 0) + 1;
+        this.registerDiscoveries(child, false);
+        const px = nearGoat ? nearGoat.penX : 160;
+        const py = nearGoat ? nearGoat.penY : 380;
+        this.nirvanaEffects.push({ x: px, y: py, life: 2.6, maxLife: 2.6 });
+        this.audio.playTonic();
+        this.showToast('NIRVANA ASCENDED! +1 FLOATING GOLDEN RING!');
+        this.saveState();
+    }
+
     pickKid(child) {
+        if (child.dna.mutation === 'nirvana') {
+            this.pendingKids = null;
+            this.handleNirvanaSpawn(child, null);
+            return;
+        }
         const slot = this.findFreeSlot();
         if (slot < 0) { this.showToast('PEN FULL!'); return; }
         child.slot = slot;
@@ -1232,6 +1289,7 @@ class PS1GoatPastureGame {
         const g = this.getSelected();
         if (g.dead) { this.showToast('GOAT ALREADY PASSED - CLEAR PEN'); return; }
         if (g.locked) { this.showToast('GOAT IS LOCKED! UNLOCK FIRST'); return; }
+        if (g.dna.mutation === 'nirvana') { this.showToast('NIRVANA CANNOT BE BUTCHERED!'); return; }
         if (this.goats.length <= 2) { this.showToast('KEEP AT LEAST 2 GOATS!'); return; }
         if (this.fridge.length >= MAX_FRIDGE) { this.showToast('FRIDGE FULL (12/12) - SELL MEAT IN SHOP!'); return; }
         if (this.hasShotgun) {
@@ -1250,13 +1308,13 @@ class PS1GoatPastureGame {
             this.activeOrderIdx = orderIdx;
             this.npcHappyTimer = 1.8;
             const other = this.orders[1 - orderIdx];
-            this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
+            this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck || other.isForeignGuy));
             this.audio.playTonic();
             this.showToast('SHOTGUN UNLOCKED! USE WHEN BUTCHERING!');
             this.saveState();
             return;
         }
-        const avail = this.goats.filter(g => !g.dead && !g.locked);
+        const avail = this.goats.filter(g => !g.dead && !g.locked && g.dna.mutation !== 'nirvana');
         if (this.goats.length <= 2 || !avail.length) {
             this.showToast('NEED 3+ UNLOCKED GOATS FOR THE RANGE!');
             return;
@@ -1298,22 +1356,27 @@ class PS1GoatPastureGame {
             this.showToast('DRAW A RED BULLSEYE ON THE GOAT FIRST!');
             return;
         }
+        const mut = rg.goat.dna.mutation || 'none';
         rg.phase = 'aim';
-        rg.timer = 7.0;
+        rg.timer = mut === 'demiurge' ? 3.7 : 7.0;
         rg.aiming = false;
         rg.aimX = 120 + Math.random() * 80;
-        rg.aimY = 204 + Math.random() * 36;
+        rg.aimY = mut === 'harpy_faun' ? 156 : (204 + Math.random() * 36);
         rg.targetX = rg.aimX;
         rg.targetY = rg.aimY;
         // Start drifting immediately from the very first frame!
         rg.vx = (Math.random() < 0.5 ? -1 : 1) * (46 + Math.random() * 32);
         rg.vy = (Math.random() - 0.5) * 34;
         rg.driftSeed = Math.random() * 100;
-        rg.goatX = 70 + Math.random() * 180;
-        rg.goatY = 226;
-        rg.goatVx = (Math.random() < 0.5 ? -1 : 1) * (68 + Math.random() * 44);
+        rg.goatX = mut === 'diogenes' ? 160 : (70 + Math.random() * 180);
+        rg.goatY = mut === 'harpy_faun' ? 148 : 226;
+        rg.goatVx = mut === 'diogenes' ? 0 : (Math.random() < 0.5 ? -1 : 1) * (mut === 'harpy_faun' ? 105 : (68 + Math.random() * 44));
+        rg.goatVy = mut === 'harpy_faun' ? 54 : 0;
         rg.dirTimer = 0.45 + Math.random() * 0.65;
         rg.walkPhase = 0;
+        rg.invertSteer = false;
+        rg.wingBlocked = false;
+        rg.moonshineBlast = false;
         rg.pellets = [];
         rg.smoke = [];
         rg.explodeChunks = null;
@@ -1329,13 +1392,19 @@ class PS1GoatPastureGame {
     fireShotgun() {
         const rg = this.rangeGame;
         if (!rg || rg.phase !== 'aim') return;
+        const mut = rg.goat ? (rg.goat.dna.mutation || 'none') : 'none';
         rg.phase = 'result';
         rg.aiming = false;
         rg.flash = 0.22;
         rg.recoil = 1.0;
         rg.pumpAnim = 0;
         rg.explodeTime = 0;
+        rg.wingBlocked = false;
+        rg.moonshineBlast = false;
         this.audio.playShotgun();
+
+        // Biblical Seraph: 6 oversized wings obscure center hitbox during wing beat!
+        const seraphShielded = mut === 'biblical_seraph' && Math.sin(this.time * 3.8) > 0.35;
 
         // Fire 5 tetrahedron pellets with low bloom around the front bead sight!
         const spreadR = 13;
@@ -1349,7 +1418,11 @@ class PS1GoatPastureGame {
             const py = rg.aimY + Math.sin(ang) * rad;
             const dx = px - rg.goatX;
             const dy = py - (rg.goatY - 8);
-            const hit = Math.abs(dx) <= 22 && Math.abs(dy) <= 18;
+            let hit = Math.abs(dx) <= 22 && Math.abs(dy) <= 18;
+            if (hit && seraphShielded) {
+                hit = false;
+                rg.wingBlocked = true;
+            }
             if (hit) {
                 hits++;
                 if (Math.hypot(dx, dy) <= 10) bullseyeHit = true;
@@ -1362,6 +1435,24 @@ class PS1GoatPastureGame {
         // If hit, shatter the actual 3D goat mesh into exploding 3D chunks!
         if (hits > 0 && rg.goat) {
             rg.explodeChunks = this.renderer.createExplodingGoatChunks(rg.goat, this.time);
+            // Moonshine Satyr: oversized orange/yellow low-poly flash-burst explosion!
+            if (mut === 'moonshine_satyr') {
+                rg.flash = 0.48;
+                rg.moonshineBlast = true;
+                for (let b = 0; b < 24; b++) {
+                    const ba = (b / 24) * Math.PI * 2 + Math.random() * 0.3;
+                    const bs = 48 + Math.random() * 95;
+                    rg.smoke.push({
+                        x: rg.goatX, y: rg.goatY - 8,
+                        vx: Math.cos(ba) * bs, vy: Math.sin(ba) * bs - 22,
+                        r: 7 + Math.random() * 9,
+                        rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 9,
+                        sides: 3 + (b % 3),
+                        col: b % 3 === 0 ? '#fff29c' : (b % 3 === 1 ? '#ff9824' : '#ff4d1a'),
+                        life: 0.9 + Math.random() * 0.5
+                    });
+                }
+            }
         }
 
         // Polygonal muzzle smoke shards
@@ -1392,6 +1483,7 @@ class PS1GoatPastureGame {
         this.rangeCount = (this.rangeCount || 0) + 1;
 
         if (hit && g) {
+            const mut = g.dna.mutation || 'none';
             const meat = createMincedMeatCut(g, rg.bullseyeHit);
             if (this.fridge.length < MAX_FRIDGE) {
                 this.fridge.push(meat);
@@ -1400,18 +1492,31 @@ class PS1GoatPastureGame {
             this.goats = this.goats.filter(x => x.id !== g.id);
             this.selectedId = this.goats[0].id;
             this.ensureDistinctParents();
+
+            let extraMsg = '';
+            if (mut === 'taxpayer') {
+                this.sheriffHeat = (this.sheriffHeat || 0) + 35;
+                const pen = Math.min(this.coins, 25);
+                this.coins -= pen;
+                extraMsg = ` HEAT+35 -${pen}G!`;
+            } else if (mut === 'diogenes') {
+                this.coins += 18;
+                this.inventory.tin_cans = (this.inventory.tin_cans || 0) + 1;
+                extraMsg = ' +18G SCRAP +1 CAN!';
+            }
+
             if (redneck) {
                 this.coins += redneck.pay;
                 this.npcHappyTimer = 1.6;
                 if (orderIdx >= 0 && this.orders[orderIdx]) {
                     const other = this.orders[1 - orderIdx];
-                    this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
+                    this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck || other.isForeignGuy));
                 }
                 this.audio.playCoin();
-                this.showToast(`MINCED (LEADED) STORED! +${redneck.pay}G`);
+                this.showToast(`${meat.cutTag} STORED! +${redneck.pay}G${extraMsg}`);
             } else {
                 this.audio.playCoin();
-                this.showToast('FRIDGED MINCED (LEADED) MEAT!');
+                this.showToast(`${meat.cutTag} (LEADED)!${extraMsg}`);
             }
         } else {
             if (redneck && orderIdx >= 0 && this.orders[orderIdx]) {
@@ -1474,6 +1579,16 @@ class PS1GoatPastureGame {
         this.saveState();
     }
 
+    sellGoldenRing() {
+        if ((this.inventory.golden_ring || 0) <= 0) return;
+        this.inventory.golden_ring--;
+        this.coins += 500;
+        this.npcHappyTimer = 1.8;
+        this.audio.playCoin();
+        this.showToast('SOLD FLOATING GOLDEN RING! +500G!');
+        this.saveState();
+    }
+
     sellToOrder(orderIdx) {
         const ord = this.orders[orderIdx];
         if (ord && ord.isForeignGuy) {
@@ -1490,6 +1605,7 @@ class PS1GoatPastureGame {
             return;
         }
         const matched = ord.match(meat);
+        const wasOccult = !!(meat.isOccult || meat.mutation === 'cult_leader');
 
         if (ord.isDealer) {
             // RARE DEALER: Demands matching MEAT + GOLD in exchange for a special Mutation Injection!
@@ -1505,6 +1621,7 @@ class PS1GoatPastureGame {
             this.fridge = this.fridge.filter(m => m.id !== meat.id);
             this.selectedMeatId = this.fridge[0] ? this.fridge[0].id : null;
             this.inventory[ord.rewardId] = (this.inventory[ord.rewardId] || 0) + 1;
+            if (wasOccult) this.occultSoldCount = (this.occultSoldCount || 0) + 1;
             this.activeOrderIdx = orderIdx;
             this.npcHappyTimer = 1.6;
             const other = this.orders[1 - orderIdx];
@@ -1520,6 +1637,7 @@ class PS1GoatPastureGame {
         this.coins += earned;
         this.fridge = this.fridge.filter(m => m.id !== meat.id);
         this.selectedMeatId = this.fridge[0] ? this.fridge[0].id : null;
+        if (wasOccult) this.occultSoldCount = (this.occultSoldCount || 0) + 1;
         this.activeOrderIdx = orderIdx;
         this.npcHappyTimer = 1.4;
         const other = this.orders[1 - orderIdx];
@@ -1546,6 +1664,9 @@ class PS1GoatPastureGame {
         this.selectedMeatId = null;
         this.rangeCount = 0;
         this.hasShotgun = false;
+        this.occultSoldCount = 0;
+        this.sheriffHeat = 0;
+        this.nirvanaEffects = [];
         this.ensureSlots();
         this.ensurePenState();
         this.selectedId = this.goats[0].id;
@@ -1605,17 +1726,80 @@ class PS1GoatPastureGame {
             return idA >= 0 && idA === comp[cb.r * PEN_COLS + cb.c];
         };
 
+        const hasUberGoat = this.goats.some(x => !x.dead && x.dna.mutation === 'uber_goat');
+        const breedSpeedMult = hasUberGoat ? 2.1 : 1.0;
+
         for (const g of this.goats) {
             if (g.dead) continue;
             const adj = this.getAdjacencyBonuses(g, comp);
+            const mut = g.dna.mutation || 'none';
+            g._seraphBoost = !!adj.seraphAura;
 
-            // 1. Hay fullness drains slowly over cozy intervals
-            const stamina = g.dna.stamina ?? 0.45;
-            const drainRate = 0.08 + (1.0 - stamina) * 0.17;
-            g.fullness = Math.max(0, (g.fullness ?? 65) - drainRate * dt);
+            // 1. Hay fullness drains slowly over cozy intervals (Diogenes & Taxpayer have special rules!)
+            if (mut === 'diogenes') {
+                // Diogenes Goat (The Cynic): Zero feed/upkeep cost; thrives indefinitely on scrap!
+                g.fullness = Math.max(82, g.fullness ?? 82);
+                g.treats = Math.max(85, g.treats ?? 85);
+                g.health = 100;
+            } else if (mut === 'taxpayer') {
+                // The Taxpayer: Refuses grass (stays self-fed on paperwork) & deducts Zoning Fine!
+                g.fullness = 72;
+                g._fineTimer = (g._fineTimer || 14) - dt;
+                if (g._fineTimer <= 0) {
+                    g._fineTimer = 18;
+                    const fine = Math.min(this.coins, 5);
+                    if (fine > 0) {
+                        this.coins -= fine;
+                        this.showToast(`TAXPAYER ZONING FINE: -${fine}G`);
+                    }
+                }
+            } else {
+                const stamina = g.dna.stamina ?? 0.45;
+                const drainRate = 0.08 + (1.0 - stamina) * 0.17;
+                g.fullness = Math.max(0, (g.fullness ?? 65) - drainRate * dt);
+            }
+
+            // Moonshine Satyr: Converts scrap/cheap feed into passive "Suspicious Hooch" income!
+            if (mut === 'moonshine_satyr') {
+                g._hoochTimer = (g._hoochTimer || 9) - dt;
+                if (g._hoochTimer <= 0) {
+                    g._hoochTimer = 11;
+                    if ((this.inventory.tin_cans || 0) > 1) {
+                        this.inventory.tin_cans--;
+                        this.coins += 14;
+                    } else {
+                        this.coins += 7;
+                    }
+                }
+            }
+            // Cult Leader (Shub-Goat): Periodically recruits a free Normal Goat if pen space available!
+            if (mut === 'cult_leader' && this.goats.length < MAX_PEN) {
+                g._recruitTimer = (g._recruitTimer || 22) - dt;
+                if (g._recruitTimer <= 0) {
+                    g._recruitTimer = 28;
+                    const freeSlot = this.findFreeSlot();
+                    if (freeSlot >= 0) {
+                        const rec = createNormalRecruitGoat();
+                        rec.slot = freeSlot;
+                        this.spawnKidInPen(rec, g);
+                        this.goats.push(rec);
+                        this.audio.playGoatSelect();
+                        this.showToast(`CULT RECRUITED ${rec.name}!`);
+                        this.saveState();
+                    }
+                }
+            }
+            // The Demiurge: Generates high passive cosmic income!
+            if (mut === 'demiurge') {
+                g._demiTimer = (g._demiTimer || 11) - dt;
+                if (g._demiTimer <= 0) {
+                    g._demiTimer = 14;
+                    this.coins += 12;
+                }
+            }
 
             // 2. Billy goat snacks (auto-fed if in same enclosure near a Clover goat!)
-            if (g.dna.goatType === 'billy') {
+            if (g.dna.goatType === 'billy' && mut !== 'diogenes') {
                 if (adj.calmsBilly) {
                     g.treats = Math.min(100, (g.treats ?? 80) + 2.4 * dt);
                 } else {
@@ -1624,9 +1808,9 @@ class PS1GoatPastureGame {
             }
 
             // 3. Health & Risk from Hunger, Overfeeding Bloat, or Billy Starvation
-            const bloated = g.fullness > (g.dna.bloatLimit || 92);
-            const hungry = g.fullness < 10;
-            const cranky = g.dna.goatType === 'billy' && (g.treats ?? 80) < 10;
+            const bloated = mut !== 'diogenes' && g.fullness > (g.dna.bloatLimit || 92);
+            const hungry = mut !== 'diogenes' && mut !== 'taxpayer' && g.fullness < 10;
+            const cranky = mut !== 'diogenes' && g.dna.goatType === 'billy' && (g.treats ?? 80) < 10;
 
             if (bloated || hungry || cranky) {
                 const dmg = bloated ? 3.8 : (hungry ? 1.0 : 2.0);
@@ -1646,7 +1830,7 @@ class PS1GoatPastureGame {
                 g.growth = Math.min(1.0, g.growth + (dt / dur) * mult);
             }
 
-            if ((g.breedCooldown ?? 0) > 0) g.breedCooldown = Math.max(0, g.breedCooldown - dt);
+            if ((g.breedCooldown ?? 0) > 0) g.breedCooldown = Math.max(0, g.breedCooldown - dt * breedSpeedMult);
 
             // Skip movement/breeding while player is actively dragging this goat
             if (this.dragGoatId === g.id && this.dragMoved) {
@@ -1671,7 +1855,7 @@ class PS1GoatPastureGame {
                         // Close enough — court with rising hearts!
                         courting = true;
                         g._walking = false;
-                        g.courtTimer = (g.courtTimer || 0) + dt;
+                        g.courtTimer = (g.courtTimer || 0) + dt * (hasUberGoat ? 1.8 : 1.0);
                         const lookA = Math.atan2(bestDoe.penX - g.penX, bestDoe.penY - g.penY);
                         g.penRotY = lookA;
                         if (Math.random() < dt * 3.5) {
@@ -1689,14 +1873,18 @@ class PS1GoatPastureGame {
                             const freeSlot = this.findFreeSlot();
                             if (freeSlot >= 0) {
                                 const child = breedGoats(g, bestDoe, null);
-                                child.slot = freeSlot;
-                                this.spawnKidInPen(child, bestDoe);
-                                this.goats.push(child);
-                                this.audio.playBreed(child.gen);
-                                const gs = GENDERS[child.dna.gender] || GENDERS.doe;
-                                this.showToast(`NEW KID! ${child.name} (${gs.short}) BORN!`);
-                                this.registerDiscoveries(child, false);
-                                this.saveState();
+                                if (child.dna.mutation === 'nirvana') {
+                                    this.handleNirvanaSpawn(child, bestDoe);
+                                } else {
+                                    child.slot = freeSlot;
+                                    this.spawnKidInPen(child, bestDoe);
+                                    this.goats.push(child);
+                                    this.audio.playBreed(child.gen);
+                                    const gs = GENDERS[child.dna.gender] || GENDERS.doe;
+                                    this.showToast(`NEW KID! ${child.name} (${gs.short}) BORN!`);
+                                    this.registerDiscoveries(child, false);
+                                    this.saveState();
+                                }
                             }
                         }
                     } else {
@@ -1717,13 +1905,14 @@ class PS1GoatPastureGame {
                 }
             }
 
-            // 6. Wall-Aware Walking inside the Grid Pen!
+            // 6. Wall-Aware Walking inside the Grid Pen! (Harpy Faun hops/hovers much faster; Diogenes stays cozy!)
             if (!courting) {
                 const dx = (g.targetX ?? g.penX) - g.penX;
                 const dy = (g.targetY ?? g.penY) - g.penY;
                 const dist = Math.hypot(dx, dy);
-                if (dist > 3) {
-                    const spd = g.dna.silhouette === 'pygmy' ? 24 : (g.dna.goatType === 'mountain' ? 16 : 20);
+                if (dist > 3 && mut !== 'diogenes') {
+                    const baseSpd = g.dna.silhouette === 'pygmy' ? 24 : (g.dna.goatType === 'mountain' ? 16 : 20);
+                    const spd = mut === 'harpy_faun' ? baseSpd * 1.95 : baseSpd;
                     const step = Math.min(dist, spd * dt);
                     const nx = g.penX + (dx / dist) * step;
                     const ny = g.penY + (dy / dist) * step;
@@ -1806,6 +1995,10 @@ class PS1GoatPastureGame {
             h.y += h.vy * dt; h.life -= dt;
             if (h.life <= 0) this.loveHearts.splice(i, 1);
         }
+        for (let i = this.nirvanaEffects.length - 1; i >= 0; i--) {
+            this.nirvanaEffects[i].life -= dt;
+            if (this.nirvanaEffects[i].life <= 0) this.nirvanaEffects.splice(i, 1);
+        }
         if (this.butcherGame) {
             const bg = this.butcherGame;
             if (bg.shake > 0) bg.shake = Math.max(0, bg.shake - dt);
@@ -1826,23 +2019,55 @@ class PS1GoatPastureGame {
         if (this.rangeGame) {
             const rg = this.rangeGame;
             if (rg.phase === 'aim') {
-                // Countdown 7.0s timer -> auto-fires when elapsed!
+                const mut = rg.goat ? (rg.goat.dna.mutation || 'none') : 'none';
+                // Countdown timer -> auto-fires when elapsed!
                 rg.timer = Math.max(0, rg.timer - dt);
                 if (rg.timer <= 0) {
                     this.fireShotgun();
                 } else {
-                    // Goat sprints randomly along the horizon!
-                    rg.dirTimer -= dt;
-                    if (rg.dirTimer <= 0) {
-                        const spd = 62 + Math.random() * 68;
-                        rg.goatVx = (Math.random() < 0.5 ? -1 : 1) * spd;
-                        rg.dirTimer = 0.35 + Math.random() * 0.70;
+                    if (mut === 'diogenes') {
+                        // Diogenes: Stationary target sitting in its barrel!
+                        rg.goatVx = 0;
+                        rg.goatY = 226;
+                    } else if (mut === 'harpy_faun') {
+                        // Harpy Faun: Erratic skeet-shooting flight across the upper skybox!
+                        rg.dirTimer -= dt;
+                        if (rg.dirTimer <= 0) {
+                            rg.goatVx = (Math.random() < 0.5 ? -1 : 1) * (92 + Math.random() * 68);
+                            rg.goatVy = (Math.random() - 0.5) * 110;
+                            rg.dirTimer = 0.28 + Math.random() * 0.45;
+                        }
+                        rg.goatX += rg.goatVx * dt;
+                        rg.goatY += (rg.goatVy || 0) * dt;
+                        if (rg.goatX < 44) { rg.goatX = 44; rg.goatVx = Math.abs(rg.goatVx); }
+                        if (rg.goatX > 276) { rg.goatX = 276; rg.goatVx = -Math.abs(rg.goatVx); }
+                        if (rg.goatY < 118) { rg.goatY = 118; rg.goatVy = Math.abs(rg.goatVy || 40); }
+                        if (rg.goatY > 186) { rg.goatY = 186; rg.goatVy = -Math.abs(rg.goatVy || 40); }
+                        rg.walkPhase += dt * 12;
+                    } else {
+                        // Standard horizon sprint (+ Uber-Goat active sidestep away from crosshair!)
+                        rg.dirTimer -= dt;
+                        if (rg.dirTimer <= 0) {
+                            const spd = 62 + Math.random() * 68;
+                            rg.goatVx = (Math.random() < 0.5 ? -1 : 1) * spd;
+                            rg.dirTimer = 0.35 + Math.random() * 0.70;
+                        }
+                        if (mut === 'uber_goat') {
+                            const distAim = rg.goatX - rg.aimX;
+                            if (Math.abs(distAim) < 42 || rg.timer < 1.2) {
+                                const dodgeDir = distAim >= 0 ? 1 : -1;
+                                rg.goatVx = dodgeDir * (rg.timer < 1.2 ? 155 : 118);
+                            }
+                        }
+                        rg.goatX += rg.goatVx * dt;
+                        if (rg.goatX < 46) { rg.goatX = 46; rg.goatVx = Math.abs(rg.goatVx); }
+                        if (rg.goatX > 274) { rg.goatX = 274; rg.goatVx = -Math.abs(rg.goatVx); }
+                        rg.walkPhase += dt * (Math.abs(rg.goatVx) * 0.16);
+                        rg.goatY = 226 - Math.abs(Math.sin(rg.walkPhase)) * 5;
                     }
-                    rg.goatX += rg.goatVx * dt;
-                    if (rg.goatX < 46) { rg.goatX = 46; rg.goatVx = Math.abs(rg.goatVx); }
-                    if (rg.goatX > 274) { rg.goatX = 274; rg.goatVx = -Math.abs(rg.goatVx); }
-                    rg.walkPhase += dt * (Math.abs(rg.goatVx) * 0.16);
-                    rg.goatY = 226 - Math.abs(Math.sin(rg.walkPhase)) * 5;
+
+                    // The Demiurge: momentarily inverts touch/mouse steering for 0.5s during 3.7s countdown!
+                    rg.invertSteer = (mut === 'demiurge' && rg.timer <= 2.3 && rg.timer >= 1.8);
 
                     // Organic hand-sway drift from the very start + extra-slippery momentum physics!
                     const swayX = Math.sin(this.time * 2.3 + rg.driftSeed) * 34 + Math.cos(this.time * 1.1 + rg.driftSeed) * 20;
@@ -1850,7 +2075,7 @@ class PS1GoatPastureGame {
                     rg.vx += swayX * dt;
                     rg.vy += swayY * dt;
                     if (rg.aiming) {
-                        const accel = 15; // softer pull = more slippery & weighty!
+                        const accel = rg.invertSteer ? -15 : 15;
                         rg.vx += (rg.targetX - rg.aimX) * accel * dt;
                         rg.vy += (rg.targetY - rg.aimY) * accel * dt;
                     }
@@ -1897,7 +2122,16 @@ class PS1GoatPastureGame {
 
         // 1. TOP BAR (y: 0..22)
         drawPS1Box(ctx, 0, 0, W, 22, '#241e19', '#6e5e4d', '#0f0c09');
-        drawPixelText(ctx, 'PASTURE & HORNS', 6, 7, '#e6c982');
+        const hasDemiurge = this.goats.some(x => !x.dead && x.dna.mutation === 'demiurge');
+        let hdrText = 'PASTURE & HORNS';
+        if (hasDemiurge && Math.sin(this.time * 1.9) > 0.72) {
+            const garbles = ['P4STUR3 & H0RNS', 'Y4LD4B4OTH', 'M4T3R1A & H0RNS', 'BL1ND M4K3R'];
+            hdrText = garbles[Math.floor(this.time * 5) % garbles.length];
+        }
+        drawPixelText(ctx, hdrText, 6, 7, hasDemiurge && hdrText !== 'PASTURE & HORNS' ? '#c978ff' : '#e6c982');
+        if ((this.sheriffHeat || 0) > 0) {
+            drawPixelText(ctx, `H:${this.sheriffHeat}`, 142, 7, '#ff6b6b', 1, 'right');
+        }
         drawPixelText(ctx, `${this.coins}G`, 194, 7, '#ffd66b', 1, 'right');
 
         drawPS1Button(ctx, 200, 3, 36, 16, 'RST', { bg: '#4a2323', hi: '#c96b6b', textCol: '#ffd4d4' });
@@ -2299,6 +2533,41 @@ class PS1GoatPastureGame {
                     ctx.fillRect(fx + 1, fy - 1, 1, 1);
                 }
             }
+            // Cult Leader: small low-poly stone altar prop in the pasture!
+            if (g.dna.mutation === 'cult_leader') {
+                const ax = Math.round(Math.max(PEN_X + 18, Math.min(PEN_X + PEN_COLS * CELL_W - 18, (g.penX || 120) - 24)));
+                const ay = Math.round(Math.max(PEN_Y + 18, Math.min(PEN_Y + PEN_ROWS * CELL_H - 12, (g.penY || 380) + 6)));
+                ctx.fillStyle = '#524b59';
+                ctx.fillRect(ax - 9, ay - 3, 18, 8);
+                ctx.fillStyle = '#746c7d';
+                ctx.fillRect(ax - 7, ay - 7, 14, 5);
+                ctx.fillStyle = Math.sin(this.time * 6) > 0 ? '#c978ff' : '#ff6b9d';
+                ctx.fillRect(ax - 2, ay - 10, 4, 3);
+            }
+            // Biblical Seraph: golden aura boosting adjacent goats!
+            if (g.dna.mutation === 'biblical_seraph') {
+                ctx.strokeStyle = 'rgba(255, 224, 96, 0.55)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(Math.round(g.penX), Math.round(g.penY + 6), 34 + Math.sin(this.time * 3) * 4, 14, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+        // Nirvana ascending golden low-poly ring columns fading out into empty pasture slot!
+        for (const ne of this.nirvanaEffects) {
+            const p = 1 - (ne.life / ne.maxLife);
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - p);
+            ctx.strokeStyle = '#ffe478';
+            ctx.lineWidth = 2;
+            for (let k = 0; k < 4; k++) {
+                const ry = Math.round(ne.y - p * 54 - k * 11);
+                const rx = Math.max(4, Math.round((16 - k * 2) * (1 - p * 0.4)));
+                ctx.beginPath();
+                ctx.ellipse(Math.round(ne.x), ry, rx, Math.max(2, Math.round(rx * 0.38)), 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.restore();
         }
 
         // 5. Depth-sorted Walking 3D Goats (dragged goat renders lifted on top!)
@@ -2542,7 +2811,11 @@ class PS1GoatPastureGame {
 
         // 12-SLOT CHILLED MEAT FRIDGE (y: 364..512)
         drawPixelText(ctx, `MEAT FRIDGE (${this.fridge.length}/${MAX_FRIDGE})`, 8, 365, '#9ee6ff');
-        if (selMeat) {
+        const ringCount = this.inventory.golden_ring || 0;
+        if (ringCount > 0) {
+            drawPS1Button(ctx, 174, 361, 138, 15, `GOLD RING x${ringCount} +500G`, { bg: '#6b4d12', hi: '#ffe478', textCol: '#fff8d6' });
+            this.addHit(174, 361, 138, 15, () => this.sellGoldenRing());
+        } else if (selMeat) {
             const leadTxt = selMeat.leaded ? ' LEADED' : '';
             drawPixelText(ctx, `${selMeat.cutTag}${leadTxt} ${selMeat.value}G`, W - 8, 365, selMeat.leaded ? '#c79ea8' : selMeat.color, 1, 'right');
         }
@@ -2568,7 +2841,7 @@ class PS1GoatPastureGame {
                     // Speckled minced/leaded meat pile icon with grey lead pellets!
                     ctx.fillStyle = '#5c2c38';
                     ctx.fillRect(fx + 5, fy + 6, 18, 12);
-                    ctx.fillStyle = '#a35262';
+                    ctx.fillStyle = meat.color || '#a35262';
                     ctx.fillRect(fx + 6, fy + 7, 16, 10);
                     ctx.fillStyle = '#7c8794'; // lead pellet specks!
                     ctx.fillRect(fx + 8, fy + 9, 2, 2);
@@ -2590,7 +2863,7 @@ class PS1GoatPastureGame {
                 const gCol = meat.leaded ? '#a7b4c4' : (meat.grade === 'S' ? '#ffd66b' : (meat.grade === 'A' ? '#78d4a2' : '#cfc4a4'));
                 drawPixelText(ctx, topTag, fx + slotW - 5, fy + 5, gCol, 1, 'right');
                 drawPixelText(ctx, `${meat.value}G`, fx + slotW - 5, fy + 15, '#ffd66b', 1, 'right');
-                drawPixelText(ctx, meat.minced ? 'MINCED' : meat.name.slice(0, 8), fx + 5, fy + 26, meat.leaded ? '#d9b8c2' : '#e6f4ff');
+                drawPixelText(ctx, meat.name.slice(0, 8), fx + 5, fy + 26, meat.leaded ? '#d9b8c2' : '#e6f4ff');
 
                 this.addHit(fx, fy, slotW, slotH, () => {
                     this.selectedMeatId = meat.id;
@@ -3062,13 +3335,15 @@ class PS1GoatPastureGame {
         }
 
         // PHASE 3 & 4: HORIZON SHOOTING RANGE + SLIPPERY SHOTGUN AIMING + RESULT
-        drawPS1Box(ctx, 10, 62, 300, 396, '#241e19', '#e88b5a', '#0d0a08');
-        drawPixelText(ctx, 'SHOOTING RANGE', 20, 72, '#e88b5a');
+        const rMut = rg.goat ? (rg.goat.dna.mutation || 'none') : 'none';
+        const demiGlitch = rMut === 'demiurge' && rg.phase === 'aim' && (rg.invertSteer || Math.sin(this.time * 17) > 0.65);
+        drawPS1Box(ctx, 10, 62, 300, 396, '#241e19', demiGlitch ? '#c978ff' : '#e88b5a', '#0d0a08');
+        drawPixelText(ctx, demiGlitch ? 'SH00T1NG R4NG3' : 'SHOOTING RANGE', 20, 72, demiGlitch ? '#c978ff' : '#e88b5a');
         if (rg.phase === 'aim') {
-            const tCol = rg.timer <= 2.0 ? '#ff6b6b' : '#ffd66b';
-            drawPixelText(ctx, `TIME: ${rg.timer.toFixed(1)}S`, 300, 72, tCol, 1, 'right');
+            const tCol = rg.invertSteer ? '#c978ff' : (rg.timer <= 2.0 ? '#ff6b6b' : '#ffd66b');
+            drawPixelText(ctx, rg.invertSteer ? 'INV3RT3D!' : `TIME: ${rg.timer.toFixed(1)}S`, 300, 72, tCol, 1, 'right');
         } else {
-            drawPixelText(ctx, rg.hits > 0 ? `HIT! ${rg.hits}/5` : 'MISSED!', 300, 72, rg.hits > 0 ? '#78d4a2' : '#ff6b6b', 1, 'right');
+            drawPixelText(ctx, rg.hits > 0 ? `HIT! ${rg.hits}/5` : (rg.wingBlocked ? 'WING BLOCKED!' : 'MISSED!'), 300, 72, rg.hits > 0 ? '#78d4a2' : '#ff6b6b', 1, 'right');
         }
 
         const rx = 18, ry = 88, rw = 284, rh = 294;
@@ -3116,7 +3391,7 @@ class PS1GoatPastureGame {
         ctx.fillRect(rx, 230, rw, rh - 142);
 
         // The 3D Goat running randomly along the Horizon — or EXPLODING in 3D mesh chunks when shot!
-        const gRotY = rg.goatVx >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        const gRotY = rMut === 'diogenes' ? Math.PI : (rg.goatVx >= 0 ? Math.PI / 2 : -Math.PI / 2);
         if (!(rg.phase === 'result' && rg.hits > 0)) {
             this.renderer.renderGoatWithBullseye3D(
                 rg.goat, this.time, [],
@@ -3141,9 +3416,20 @@ class PS1GoatPastureGame {
             );
         }
 
+        // Diogenes deadpan HUD quip when aimed at!
+        if (rg.phase === 'aim' && rMut === 'diogenes' && Math.hypot(rg.aimX - rg.goatX, rg.aimY - rg.goatY) < 52) {
+            drawPS1Box(ctx, 56, 152, 208, 18, '#1e1812', '#ffd66b');
+            drawPixelText(ctx, '"STEP OUT OF MY SUNLIGHT"', 160, 158, '#fff6dc', 1, 'center');
+        }
+        // Biblical Seraph wing-beat timing indicator
+        if (rg.phase === 'aim' && rMut === 'biblical_seraph') {
+            const shielded = Math.sin(this.time * 3.8) > 0.35;
+            drawPixelText(ctx, shielded ? 'WINGS SHIELDED!' : 'CORE OPEN - FIRE!', 160, 100, shielded ? '#ff8a8a' : '#ffe478', 1, 'center');
+        }
+
         // Low-bloom reticle around the shotgun front sight
         if (rg.phase === 'aim') {
-            ctx.strokeStyle = rg.aiming ? '#ffd66b' : 'rgba(255, 240, 200, 0.75)';
+            ctx.strokeStyle = rg.invertSteer ? '#c978ff' : (rg.aiming ? '#ffd66b' : 'rgba(255, 240, 200, 0.75)');
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.arc(Math.round(rg.aimX), Math.round(rg.aimY), 13, 0, Math.PI * 2);
@@ -3157,17 +3443,23 @@ class PS1GoatPastureGame {
             this.renderer.renderTetrahedronPellets3D(rg.pellets, this.time);
         }
 
-        // Muzzle flash (angular star burst!)
+        // Muzzle flash (plus oversized orange/yellow Moonshine Satyr flash-burst explosion!)
         if (rg.phase === 'result' && rg.flash > 0) {
-            drawPolyParticle(ctx, rg.aimX, rg.aimY + 10, 26 * (rg.flash / 0.22), this.time * 18, 5, '#fff5b8');
-            drawPolyParticle(ctx, rg.aimX, rg.aimY + 10, 15 * (rg.flash / 0.22), -this.time * 22, 4, '#ff8c38');
+            const fScale = rg.flash / (rg.moonshineBlast ? 0.48 : 0.22);
+            drawPolyParticle(ctx, rg.aimX, rg.aimY + 10, 26 * fScale, this.time * 18, 5, '#fff5b8');
+            drawPolyParticle(ctx, rg.aimX, rg.aimY + 10, 15 * fScale, -this.time * 22, 4, '#ff8c38');
+            if (rg.moonshineBlast) {
+                drawPolyParticle(ctx, rg.goatX, rg.goatY - 8, 68 * fScale, this.time * 11, 5, '#ff881a');
+                drawPolyParticle(ctx, rg.goatX, rg.goatY - 8, 44 * fScale, -this.time * 16, 4, '#fff29c');
+            }
         }
 
-        // Rising polygonal smoke shards
+        // Rising polygonal smoke & blast shards
         if (rg.smoke) {
             for (const sm of rg.smoke) {
-                const a = Math.max(0, Math.min(0.65, sm.life));
-                drawPolyParticle(ctx, sm.x, sm.y, sm.r, sm.rot || 0, sm.sides || 4, `rgba(215, 212, 205, ${a})`);
+                const a = Math.max(0, Math.min(0.82, sm.life));
+                const col = sm.col ? sm.col : `rgba(215, 212, 205, ${Math.min(0.65, a)})`;
+                drawPolyParticle(ctx, sm.x, sm.y, sm.r, sm.rot || 0, sm.sides || 4, col);
             }
         }
 
@@ -3190,7 +3482,8 @@ class PS1GoatPastureGame {
                 drawPS1Button(ctx, 48, 412, 224, 30, `STORE MINCED MEAT${payTxt}`, { bg: '#1e4254', hi: '#9ee6ff', textCol: '#e6f7ff' });
                 this.addHit(48, 412, 224, 30, () => this.finishRangeResult());
             } else {
-                drawPixelText(ctx, 'ALL 5 PELLETS MISSED! GOAT ESCAPED!', W / 2, 392, '#ff8a8a', 1, 'center');
+                const missMsg = rg.wingBlocked ? 'SERAPH WINGS BLOCKED THE SHOT!' : 'ALL 5 PELLETS MISSED! GOAT ESCAPED!';
+                drawPixelText(ctx, missMsg, W / 2, 392, '#ff8a8a', 1, 'center');
                 drawPS1Button(ctx, 80, 412, 160, 30, 'BACK TO FARM', { bg: '#362d24', hi: '#8a7964' });
                 this.addHit(80, 412, 160, 30, () => this.finishRangeResult());
             }
