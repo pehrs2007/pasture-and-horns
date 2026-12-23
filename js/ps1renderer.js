@@ -1128,74 +1128,65 @@ export class PS1Renderer {
         const tris = [];
         const addTri = (v0, v1, v2, col, emissive = 0) => tris.push({ v0, v1, v2, col, emissive });
         const addQuad = (a, b, c, d, col, em = 0) => { addTri(a, b, c, col, em); addTri(a, c, d, col, em); };
-        const addBox = (cx, cy, cz, sx, sy, sz, col, em = 0) => {
-            const x0 = cx - sx / 2, x1 = cx + sx / 2;
-            const y0 = cy - sy / 2, y1 = cy + sy / 2;
-            const z0 = cz - sz / 2, z1 = cz + sz / 2;
-            const p000 = [x0, y0, z0], p100 = [x1, y0, z0], p110 = [x1, y1, z0], p010 = [x0, y1, z0];
-            const p001 = [x0, y0, z1], p101 = [x1, y0, z1], p111 = [x1, y1, z1], p011 = [x0, y1, z1];
-            addQuad(p001, p101, p111, p011, col, em);
-            addQuad(p100, p000, p010, p110, col, em);
-            addQuad(p010, p011, p111, p110, col, em);
-            addQuad(p000, p100, p101, p001, col, em);
-            addQuad(p101, p100, p110, p111, col, em);
-            addQuad(p000, p001, p011, p010, col, em);
-        };
-        const addCylZ = (cx, cy, z0, z1, r, sides, col, em = 0) => {
+        const addCylZ = (cx, cy, z0, z1, r0, r1, sides, col, em = 0, capFront = false, capCol = null) => {
             for (let i = 0; i < sides; i++) {
                 const a0 = (i / sides) * Math.PI * 2;
                 const a1 = ((i + 1) / sides) * Math.PI * 2;
-                const c0 = Math.cos(a0) * r, s0 = Math.sin(a0) * r;
-                const c1 = Math.cos(a1) * r, s1 = Math.sin(a1) * r;
-                addQuad([cx + c0, cy + s0, z0], [cx + c1, cy + s1, z0], [cx + c1, cy + s1, z1], [cx + c0, cy + s0, z1], col, em);
+                const c0 = Math.cos(a0), s0 = Math.sin(a0);
+                const c1 = Math.cos(a1), s1 = Math.sin(a1);
+                const p00 = [cx + c0 * r0, cy + s0 * r0, z0];
+                const p10 = [cx + c1 * r0, cy + s1 * r0, z0];
+                const p11 = [cx + c1 * r1, cy + s1 * r1, z1];
+                const p01 = [cx + c0 * r1, cy + s0 * r1, z1];
+                addQuad(p00, p10, p11, p01, col, em);
+                if (capFront) {
+                    addTri([cx, cy, z1], p01, p11, capCol || col, em);
+                }
             }
         };
 
-        const steelDark = [46, 52, 60];
-        const steelMid  = [76, 86, 98];
-        const steelHi   = [126, 138, 152];
-        const woodMain  = [124, 72, 38];
-        const woodDark  = [84, 46, 22];
-        const brass     = [252, 212, 92];
+        const steelDark = [42, 48, 56];
+        const steelMid  = [78, 88, 102];
+        const steelHi   = [132, 146, 162];
+        const woodMain  = [128, 74, 38];
+        const woodDark  = [86, 46, 22];
+        const brass     = [252, 214, 92];
 
-        // 1. Wooden Stock / Butt extending back toward camera (-Z)
-        addBox(0, -0.14, -1.25, 0.24, 0.30, 0.95, woodMain);
-        addBox(0, -0.06, -0.82, 0.22, 0.22, 0.32, woodDark);
+        // 1. Cylindrical tapered wooden stock & grip extending back toward camera (-Z)
+        addCylZ(0, -0.11, -1.45, -0.62, 0.175, 0.135, 10, woodMain);
+        addCylZ(0, -0.05, -0.66, -0.42, 0.145, 0.150, 10, woodDark);
 
-        // 2. 3D Steel Receiver + Silver Ejection Port + Top Sight Groove
-        addBox(0, 0.0, -0.24, 0.28, 0.30, 0.92, steelDark);
-        addBox(0.145, 0.02, -0.22, 0.02, 0.12, 0.38, steelHi, 0.15); // ejection port
-        addBox(0, 0.155, -0.24, 0.10, 0.03, 0.88, steelMid);          // top receiver rail
+        // 2. Smooth 12-sided cylindrical steel receiver + top sight rib
+        addCylZ(0, 0.02, -0.45, 0.24, 0.165, 0.155, 12, steelDark);
+        addCylZ(0, 0.175, -0.40, 0.24, 0.032, 0.030, 8, steelMid);
 
-        // 3. Long 3D Octagonal Steel Barrel + Ventilated Top Sight Rib (+Z downrange!)
-        addCylZ(0, 0.08, 0.18, 2.38, 0.095, 6, steelMid);
-        addBox(0, 0.185, 1.28, 0.055, 0.035, 2.16, steelHi, 0.08);
-        // Dark muzzle bore cap at tip
-        addBox(0, 0.08, 2.39, 0.12, 0.12, 0.02, [16, 18, 22]);
+        // 3. Long smooth 12-sided cylindrical steel barrel (+Z downrange!) + dark bore crown
+        addCylZ(0, 0.09, 0.20, 2.48, 0.105, 0.094, 12, steelMid, 0.04, true, [14, 16, 20]);
+        // Cylindrical ventilated sight rib running along top of barrel
+        addCylZ(0, 0.195, 0.22, 2.42, 0.028, 0.024, 8, steelHi, 0.10);
 
-        // 4. Under-Barrel Tubular Magazine
-        addCylZ(0, -0.085, 0.18, 1.98, 0.072, 6, steelDark);
-        addBox(0, 0.0, 1.92, 0.12, 0.22, 0.08, steelHi); // barrel clamp band
+        // 4. Cylindrical under-barrel magazine tube + cylindrical barrel clamp
+        addCylZ(0, -0.085, 0.20, 2.02, 0.078, 0.076, 12, steelDark, 0, true, steelMid);
+        addCylZ(0, -0.085, 1.88, 1.98, 0.088, 0.088, 12, steelHi, 0.08);
 
-        // 5. Grooved 3D Wooden Pump Forend (slides back on pumpAnim!)
-        const pumpSlide = Math.sin(pumpAnim * Math.PI) * 0.42;
-        const pZ = 1.04 - pumpSlide;
-        addCylZ(0, -0.075, pZ - 0.38, pZ + 0.38, 0.125, 6, woodMain);
-        // Chunky grip rings on pump forend
+        // 5. Grooved 12-sided cylindrical wooden pump forend (slides back on pumpAnim!)
+        const pumpSlide = Math.sin(pumpAnim * Math.PI) * 0.44;
+        const pZ = 1.06 - pumpSlide;
+        addCylZ(0, -0.085, pZ - 0.38, pZ + 0.38, 0.128, 0.128, 12, woodMain);
         for (let r = -2; r <= 2; r++) {
-            addCylZ(0, -0.075, pZ + r * 0.13 - 0.02, pZ + r * 0.13 + 0.02, 0.135, 6, woodDark);
+            addCylZ(0, -0.085, pZ + r * 0.13 - 0.02, pZ + r * 0.13 + 0.02, 0.138, 0.138, 12, woodDark);
         }
 
-        // 6. Bright Brass 3D Front Bead Sight at Muzzle Tip!
-        addBox(0, 0.225, 2.34, 0.045, 0.06, 0.05, brass, 0.65);
+        // 6. Cylindrical brass front bead sight at muzzle tip!
+        addCylZ(0, 0.23, 2.40, 2.46, 0.026, 0.020, 8, brass, 0.72, true, brass);
 
-        // Aim the 3D pump shotgun smoothly toward (aimX, aimY) with 3D recoil kick!
+        // Aim the 3D cylindrical pump shotgun smoothly toward (aimX, aimY) with 3D recoil kick!
         const yaw = -(aimX - 160) * 0.0046;
         const pitch = (aimY - 224) * 0.0036 - recoil * 0.26;
         const gunCx = 160 + (aimX - 160) * 0.62;
-        const gunCy = 342 + (aimY - 224) * 0.42 + recoil * 16;
+        const gunCy = 330 + (aimY - 224) * 0.42 + recoil * 16;
 
-        this.projectAndDrawTris(tris, 18, 88, 284, 294, 3.05 + recoil * 0.28, 210, gunCx, gunCy, yaw, pitch, -0.22);
+        this.projectAndDrawTris(tris, 18, 88, 284, 294, 2.95 + recoil * 0.28, 224, gunCx, gunCy, yaw, pitch, -0.20);
     }
 
     renderTetrahedronPellets3D(pellets, time = 0) {
