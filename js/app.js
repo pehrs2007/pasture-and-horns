@@ -4,7 +4,7 @@ import {
     getGoatValue, getButcherYield, createMeatCut, createMincedMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
 } from './genetics.js?v=range1';
-import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dgun2';
+import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dgun3';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
 import { CozyAudio } from './cozyaudio.js?v=range1';
 
@@ -546,19 +546,21 @@ class PS1GoatPastureGame {
 
     initRangePaintTexture(rg) {
         if (!rg || !rg.goat) return;
-        const size = 160;
+        const size = 48;
         const paintCanvas = document.createElement('canvas');
         paintCanvas.width = size;
         paintCanvas.height = size;
         const maskCanvas = document.createElement('canvas');
         maskCanvas.width = size;
         maskCanvas.height = size;
-        // Render exact 3D goat silhouette once onto maskCanvas so paint only sticks on top of the goat!
+        // Render exact 3D goat silhouette once onto low-res maskCanvas so paint only sticks on top of the goat
         const maskRenderer = new PS1Renderer(maskCanvas);
-        maskRenderer.renderGoatWithBullseye3D(rg.goat, 0, [], -Math.PI / 2, 0.18, size / 2, size / 2, 196, null, true);
+        maskRenderer.renderGoatWithBullseye3D(rg.goat, 0, [], -Math.PI / 2, 0.18, size / 2, size / 2, 196 * (size / 160), null, true);
 
+        rg.paintSize = size;
         rg.paintCanvas = paintCanvas;
         rg.paintCtx = paintCanvas.getContext('2d');
+        rg.paintCtx.imageSmoothingEnabled = false;
         rg.maskCanvas = maskCanvas;
         rg.lastPaintPt = null;
         rg.hasPainted = false;
@@ -570,31 +572,33 @@ class PS1GoatPastureGame {
         if (pt.x < 30 || pt.x > 290 || pt.y < 118 || pt.y > 350) return;
         if (!rg.paintCanvas) this.initRangePaintTexture(rg);
 
-        // Map screen coords around goat center (160, 238) directly 1:1 onto 160x160 high-res texture!
-        const tx = pt.x - (160 - 80);
-        const ty = pt.y - (238 - 80);
-        if (tx < 0 || tx > 160 || ty < 0 || ty > 160) return;
+        // Map screen coords around goat center (160, 238) onto low-res 48x48 PS1 texture
+        const size = rg.paintSize || 48;
+        const tx = ((pt.x - (160 - 80)) / 160) * size;
+        const ty = ((pt.y - (238 - 80)) / 160) * size;
+        if (tx < 0 || tx > size || ty < 0 || ty > size) return;
 
         const pctx = rg.paintCtx;
         pctx.save();
+        pctx.imageSmoothingEnabled = false;
         pctx.strokeStyle = '#e82020';
         pctx.fillStyle = '#e82020';
-        pctx.lineWidth = 4;
+        pctx.lineWidth = 2;
         pctx.lineCap = 'round';
         pctx.lineJoin = 'round';
         if (isStart || !rg.lastPaintPt) {
             pctx.beginPath();
-            pctx.arc(tx, ty, 2, 0, Math.PI * 2);
+            pctx.arc(Math.round(tx), Math.round(ty), 1, 0, Math.PI * 2);
             pctx.fill();
             this.audio.playPaint();
         } else {
             pctx.beginPath();
-            pctx.moveTo(rg.lastPaintPt.x, rg.lastPaintPt.y);
-            pctx.lineTo(tx, ty);
+            pctx.moveTo(Math.round(rg.lastPaintPt.x), Math.round(rg.lastPaintPt.y));
+            pctx.lineTo(Math.round(tx), Math.round(ty));
             pctx.stroke();
-            if (Math.hypot(tx - rg.lastPaintPt.x, ty - rg.lastPaintPt.y) > 4) this.audio.playPaint();
+            if (Math.hypot(tx - rg.lastPaintPt.x, ty - rg.lastPaintPt.y) > 1.5) this.audio.playPaint();
         }
-        // Clip paint strictly to the 3D goat's silhouette!
+        // Clip paint strictly to the 3D goat's silhouette
         pctx.globalCompositeOperation = 'destination-in';
         pctx.drawImage(rg.maskCanvas, 0, 0);
         pctx.restore();
@@ -2902,7 +2906,8 @@ class PS1GoatPastureGame {
             ctx.clip();
             this.renderer.renderGoatWithBullseye3D(rg.goat, this.time * 0.2, [], -Math.PI / 2, 0.18, 160, 238, 196, null, true);
             if (rg.paintCanvas) {
-                ctx.drawImage(rg.paintCanvas, 160 - 80, 238 - 80);
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(rg.paintCanvas, 160 - 80, 238 - 80, 160, 160);
             }
             ctx.restore();
 
@@ -2911,7 +2916,7 @@ class PS1GoatPastureGame {
 
             drawPS1Button(ctx, 28, 386, 76, 28, 'CLEAR', { bg: '#362d24', hi: '#8a7964', disabled: !hasPaint });
             this.addHit(28, 386, 76, 28, () => {
-                if (rg.paintCtx) rg.paintCtx.clearRect(0, 0, 160, 160);
+                if (rg.paintCtx) rg.paintCtx.clearRect(0, 0, rg.paintCanvas.width, rg.paintCanvas.height);
                 rg.hasPainted = false;
                 rg.lastPaintPt = null;
                 rg.bullseyePts = [];
@@ -2988,11 +2993,12 @@ class PS1GoatPastureGame {
                 gRotY, 0.14, Math.round(rg.goatX), Math.round(rg.goatY), 58,
                 rg.phase === 'aim' ? rg.walkPhase : null, false
             );
-            // Composite the player's high-resolution hand-painted bullseye texture right on top of the running goat!
+            // Composite the player's low-res PS1 bullseye texture right on top of the running goat
             if (rg.paintCanvas && rg.hasPainted) {
                 const texScale = 58 / 196;
                 const drawSz = Math.round(160 * texScale);
                 ctx.save();
+                ctx.imageSmoothingEnabled = false;
                 ctx.translate(Math.round(rg.goatX), Math.round(rg.goatY - 5));
                 if (rg.goatVx >= 0) ctx.scale(-1, 1);
                 ctx.drawImage(rg.paintCanvas, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
