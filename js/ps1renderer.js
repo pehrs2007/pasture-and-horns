@@ -146,18 +146,23 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
     const torsoY = groundY + legH + bodyH * 0.68 + hoverY + idleBob;
 
     // -------------------------------------------------------------------------
-    // 1. FOUR LOW-POLY LEGS & CLOVEN HOOVES
+    // 1. FOUR (OR SIX ELDRITCH!) LOW-POLY LEGS & CLOVEN HOOVES
     // -------------------------------------------------------------------------
+    const mut = dna.mutation || 'none';
     const legPositions = [
         { sx: -1, sz:  1, phase: 0.0 },
         { sx:  1, sz:  1, phase: Math.PI },
         { sx: -1, sz: -1, phase: Math.PI },
         { sx:  1, sz: -1, phase: 0.0 }
     ];
+    if (mut === 'six_legs') {
+        legPositions.push({ sx: -1, sz: 0.0, phase: Math.PI * 0.5 });
+        legPositions.push({ sx:  1, sz: 0.0, phase: Math.PI * 1.5 });
+    }
     for (const lp of legPositions) {
         const stride = isWalking ? Math.sin(walkPhase + lp.phase) * 0.22 * s : (isDead ? 0 : Math.sin(time * dna.bobSpeed * 1.4 + lp.phase) * 0.035);
         const lift = isWalking ? Math.max(0, Math.cos(walkPhase + lp.phase)) * 0.14 * s : Math.max(0, stride * 1.4);
-        const hipX = lp.sx * bodyW * 0.56;
+        const hipX = lp.sx * bodyW * (lp.sz === 0 ? 0.72 : 0.56);
         const hipZ = lp.sz * bodyLen * 0.34;
         const hipY = torsoY - bodyH * 0.42;
         const kneeY = groundY + legH * 0.46 + hoverY + lift * 0.55;
@@ -167,8 +172,9 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         const legRad = Math.max(0.065, bodyW * 0.22);
         addTube([hipX, hipY, hipZ], [hipX, kneeY, (hipZ + footZ) * 0.5], legRad * 1.12, legRad * 0.85, coatMain, 4, coatEm);
         addTube([hipX, kneeY, (hipZ + footZ) * 0.5], [hipX, footY, footZ], legRad * 0.82, legRad * 0.68, coatDark, 4, coatEm);
-        // Cloven dark hoof
-        addBox(hipX, footY - 0.05, footZ + 0.02, legRad * 1.45, 0.11, legRad * 1.7, hoofCol, 0);
+        // Cloven dark hoof (or blazing bronze hoof for Ezekiel!)
+        const hCol = (mut === 'seraph_wings' || mut === 'ophanim_wheels') ? [218, 162, 68] : hoofCol;
+        addBox(hipX, footY - 0.05, footZ + 0.02, legRad * 1.45, 0.11, legRad * 1.7, hCol, mut === 'ophanim_wheels' ? 0.4 : 0);
     }
 
     // -------------------------------------------------------------------------
@@ -200,11 +206,13 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
                 col = coatPat;
             } else if (dna.coatType === 'striped' && r % 2 === 1) {
                 col = coatPat;
-            } else if (dna.coatType === 'nebula' && ((r * 3 + i) % 3 === 0)) {
-                col = coatPat;
-                em = 0.65;
+            } else if (dna.coatType === 'gilded' && (i === 1 || i === 2 || r === 2)) {
+                col = [242, 206, 98];
+                em = 0.45;
+            } else if (dna.coatType === 'abyssal' && ((r * 3 + i) % 3 === 0)) {
+                col = [72, 224, 188];
+                em = 0.55;
             } else if (i === 4) {
-                // Slightly shaded belly
                 col = coatDark;
             }
             addQuad(p00, p10, p11, p01, col, em);
@@ -243,14 +251,119 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         }
     }
 
-    // Crystal coat dorsal spine shards!
-    if (dna.coatType === 'crystal') {
-        for (let k = -1; k <= 1; k++) {
-            const cz = k * bodyLen * 0.25;
-            const cy = torsoY + bodyH * 0.88;
-            const tip = [0, cy + 0.28 * s, cz - 0.06 * s];
-            addTri([-0.08 * s, cy, cz], [0.08 * s, cy, cz], tip, coatPat, 0.7);
-            addTri([0, cy, cz - 0.09 * s], [0, cy, cz + 0.09 * s], tip, coatMain, 0.6);
+    // =========================================================================
+    // UNIQUE GOAT BODY MUTATIONS (Ezekiel Body Eyes, 6 Wings, Wheels, Cthulhu!)
+    // =========================================================================
+    // A. BODY EYES ("Full of eyes round about" — embedded across BOTH flanks!)
+    if ((mut === 'body_eyes' || mut === 'void_wings') && !isDead) {
+        const eyeCol = mut === 'void_wings' ? [82, 245, 198] : [255, 212, 78];
+        for (const side of [-1, 1]) {
+            for (let e = -1; e <= 1; e++) {
+                const ez = e * bodyLen * 0.25;
+                const ey = torsoY + (e === 0 ? 0.06 : -0.02) * bodyH;
+                const ex = side * (bodyW * 0.99);
+                const eBlink = (Math.sin(time * 2.2 + e * 2.1 + side * 1.4) > 0.92) ? 0.16 : 1.0;
+                const er = 0.13 * s;
+                // Sclera oval on the flank
+                addQuad(
+                    [ex + side * 0.02, ey - er * 0.65 * eBlink, ez - er * 1.15],
+                    [ex + side * 0.02, ey - er * 0.65 * eBlink, ez + er * 1.15],
+                    [ex + side * 0.02, ey + er * 0.65 * eBlink, ez + er * 1.15],
+                    [ex + side * 0.02, ey + er * 0.65 * eBlink, ez - er * 1.15],
+                    [246, 240, 228], 0.55
+                );
+                // Glowing iris
+                addQuad(
+                    [ex + side * 0.04, ey - er * 0.45 * eBlink, ez - er * 0.58],
+                    [ex + side * 0.04, ey - er * 0.45 * eBlink, ez + er * 0.58],
+                    [ex + side * 0.04, ey + er * 0.45 * eBlink, ez + er * 0.58],
+                    [ex + side * 0.04, ey + er * 0.45 * eBlink, ez - er * 0.58],
+                    eyeCol, 0.85
+                );
+                // Dark slit pupil
+                addQuad(
+                    [ex + side * 0.055, ey - er * 0.36 * eBlink, ez - er * 0.16],
+                    [ex + side * 0.055, ey - er * 0.36 * eBlink, ez + er * 0.16],
+                    [ex + side * 0.055, ey + er * 0.36 * eBlink, ez + er * 0.16],
+                    [ex + side * 0.055, ey + er * 0.36 * eBlink, ez - er * 0.16],
+                    [16, 12, 22], 0
+                );
+            }
+        }
+    }
+
+    // B. BOOK OF EZEKIEL: SIX SERAPHIM WINGS sprouting from back & shoulders!
+    if (mut === 'seraph_wings' && !isDead) {
+        const wingPairs = [
+            { z:  bodyLen * 0.22, yOff: 0.25, span: 1.15, lift: 0.72, phase: 0.0 },
+            { z:  0.0,            yOff: 0.12, span: 1.32, lift: 0.28, phase: 0.9 },
+            { z: -bodyLen * 0.24, yOff: 0.02, span: 1.02, lift: -0.18, phase: 1.8 }
+        ];
+        for (const wp of wingPairs) {
+            const flap = Math.sin(time * 3.0 + wp.phase) * 0.22;
+            for (const side of [-1, 1]) {
+                const root = [side * bodyW * 0.52, torsoY + bodyH * 0.70 + wp.yOff * s, wp.z];
+                const mid  = [side * (bodyW * 0.52 + wp.span * 0.55 * s), root[1] + (wp.lift * 0.65 + flap) * s, wp.z - 0.12 * s];
+                const tip  = [side * (bodyW * 0.52 + wp.span * s), root[1] + (wp.lift + flap * 1.4) * s, wp.z - 0.32 * s];
+                const trail = [side * (bodyW * 0.45 + wp.span * 0.62 * s), root[1] + (wp.lift * 0.3 + flap * 0.8 - 0.28) * s, wp.z - 0.38 * s];
+                addTri(root, mid, trail, [248, 240, 214], 0.55);
+                addTri(mid, tip, trail, [252, 218, 118], 0.75);
+            }
+        }
+    }
+
+    // C. BOOK OF EZEKIEL: OPHANIM INTERLOCKING SPINNING EYE-WHEELS around torso!
+    if (mut === 'ophanim_wheels' && !isDead) {
+        const rWheel = Math.max(bodyLen * 0.88, 0.92 * s);
+        const rimW = 0.13 * s;
+        for (let w = 0; w < 2; w++) {
+            const spin = time * (w === 0 ? 1.2 : -1.5);
+            const segW = 10;
+            for (let i = 0; i < segW; i++) {
+                const a0 = (i / segW) * Math.PI * 2 + spin;
+                const a1 = ((i + 1) / segW) * Math.PI * 2 + spin;
+                const toW = (r, a) => {
+                    let p = w === 0
+                        ? [Math.cos(a) * r, Math.sin(a) * r, 0]
+                        : [Math.cos(a) * r * 0.65, Math.sin(a) * r, Math.cos(a) * r * 0.76];
+                    return [p[0], p[1] + torsoY + 0.08 * s, p[2]];
+                };
+                addQuad(toW(rWheel - rimW, a0), toW(rWheel, a0), toW(rWheel, a1), toW(rWheel - rimW, a1), [245, 204, 78], 0.85);
+                // Eye gem studded on every other segment of the wheel!
+                if (i % 2 === 0) {
+                    const ec = toW(rWheel - rimW * 0.5, (a0 + a1) * 0.5);
+                    addBox(ec[0], ec[1], ec[2], 0.09 * s, 0.09 * s, 0.09 * s, [250, 246, 232], 0.9);
+                    addBox(ec[0], ec[1], ec[2] + 0.03 * s, 0.04 * s, 0.05 * s, 0.04 * s, [28, 16, 28], 0);
+                }
+            }
+        }
+    }
+
+    // D. CTHULHU: ABYSSAL DORSAL FIN RIDGE (on six_legs or abyssal coat!)
+    if ((mut === 'six_legs' || dna.coatType === 'abyssal') && !isDead) {
+        for (let k = -2; k <= 2; k++) {
+            const cz = k * bodyLen * 0.18;
+            const cy = torsoY + bodyH * 0.86;
+            const tip = [Math.sin(time * 3 + k) * 0.04 * s, cy + (0.28 - Math.abs(k) * 0.04) * s, cz - 0.10 * s];
+            addTri([-0.06 * s, cy, cz + 0.06 * s], [0.06 * s, cy, cz + 0.06 * s], tip, [54, 184, 152], 0.55);
+            addTri([0, cy, cz - 0.08 * s], [0, cy, cz + 0.08 * s], tip, [36, 118, 108], 0.45);
+        }
+    }
+
+    // E. CTHULHU: ABYSSAL BAT-MEMBRANE VOID WINGS!
+    if (mut === 'void_wings' && !isDead) {
+        const flap = Math.sin(time * 2.5) * 0.24;
+        for (const side of [-1, 1]) {
+            const root = [side * bodyW * 0.48, torsoY + bodyH * 0.72, bodyLen * 0.08];
+            const joint = [side * (bodyW * 0.5 + 0.65 * s), root[1] + (0.68 + flap) * s, -0.10 * s];
+            const tip1  = [side * (bodyW * 0.5 + 1.25 * s), root[1] + (0.52 + flap * 1.4) * s, -0.35 * s];
+            const tip2  = [side * (bodyW * 0.5 + 0.92 * s), root[1] + (-0.08 + flap * 0.9) * s, -0.42 * s];
+            const tip3  = [side * (bodyW * 0.45 + 0.42 * s), root[1] + (-0.24 + flap * 0.5) * s, -0.35 * s];
+            addTube(root, joint, 0.05 * s, 0.035 * s, [38, 62, 58], 4, 0.15);
+            addTube(joint, tip1, 0.035 * s, 0.015 * s, [38, 62, 58], 4, 0.15);
+            addTri(root, joint, tip3, [32, 86, 78], 0.28);
+            addTri(joint, tip2, tip3, [26, 68, 66], 0.25);
+            addTri(joint, tip1, tip2, [44, 124, 110], 0.35);
         }
     }
 
@@ -299,12 +412,12 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
             collarCol, emC
         );
     }
-    if (dna.collarType === 'brass_bell' || dna.collarType === 'crystal_charm') {
+    if (dna.collarType === 'brass_bell' || dna.collarType === 'bronze_censer') {
         const bellSwing = isDead ? 0 : Math.sin(time * 3.4) * 0.05;
         const bTop = [bellSwing, cPos[1] - 0.04 * s, cPos[2] + cRad * 0.95];
         const bBot = [bellSwing * 1.5, cPos[1] - 0.24 * s, cPos[2] + cRad * 1.15];
-        const emB = dna.collarType === 'crystal_charm' ? 0.85 : 0.25;
-        addTube(bTop, bBot, 0.04 * s, 0.11 * s, bellCol, 4, emB);
+        const emB = dna.collarType === 'bronze_censer' ? 0.75 : 0.25;
+        addTube(bTop, bBot, 0.04 * s, 0.11 * s, dna.collarType === 'bronze_censer' ? [242, 188, 72] : bellCol, 4, emB);
     } else if (dna.collarType === 'floral_wreath') {
         for (let i = 0; i < 6; i++) {
             const a = (i / 6) * Math.PI * 2;
@@ -313,7 +426,7 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
             const flCol = i % 2 === 0 ? bellCol : [255, 224, 110];
             addTri([fx - 0.06 * s, cPos[1], fz], [fx + 0.06 * s, cPos[1], fz], [fx, cPos[1] + 0.10 * s, fz], flCol, 0.35);
         }
-    } else if (dna.collarType === 'floating_rune') {
+    } else if (dna.collarType === 'eldritch_sigil') {
         const rRad = cRad * 1.65;
         for (let i = 0; i < 8; i++) {
             const a0 = (i / 8) * Math.PI * 2 + time * 1.6;
@@ -322,13 +435,13 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
                 [Math.cos(a0) * rRad, cPos[1] + Math.sin(time * 2) * 0.05, cPos[2] + Math.sin(a0) * rRad],
                 [Math.cos(a1) * rRad, cPos[1] + Math.sin(time * 2) * 0.05, cPos[2] + Math.sin(a1) * rRad],
                 [Math.cos(a1) * rRad * 0.85, cPos[1] + 0.06 + Math.sin(time * 2) * 0.05, cPos[2] + Math.sin(a1) * rRad * 0.85],
-                bellCol, 0.9
+                [82, 240, 194], 0.9
             );
         }
     }
 
     // -------------------------------------------------------------------------
-    // 5. EXPRESSIVE LOW-POLY GOAT HEAD, EYES, EARS, BEARD & HORNS
+    // 5. EXPRESSIVE LOW-POLY GOAT HEAD, EYES, EARS, BEARD/TENTACLES & HORNS
     // -------------------------------------------------------------------------
     const headTris = [];
     const hTri = (v0, v1, v2, col, em = 0) => headTris.push({ v0, v1, v2, col, emissive: em });
@@ -354,7 +467,6 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
     };
 
     const hs = headS;
-    // Cranium -> Tapered Goat Snout along +Z
     const hRings = [
         { z: -hs * 0.58, y:  0.04 * hs, rx: hs * 0.56, ry: hs * 0.54 },
         { z:  0.0,       y:  0.06 * hs, rx: hs * 0.64, ry: hs * 0.62 },
@@ -376,7 +488,6 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
             );
         }
     }
-    // Back of skull & cute snout nose cap
     const skullBack = [0, 0.04 * hs, -hs * 0.62];
     const snoutTip  = [0, -0.18 * hs, hs * 1.18];
     for (let i = 0; i < 6; i++) {
@@ -391,13 +502,29 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
             [Math.cos(a1) * f0.rx, f0.y + Math.sin(a1) * f0.ry, f0.z], noseCol, 0.05);
     }
 
-    // Cud-chewing lower jaw + Iconic Goat Beard (longer on Bucks, petite on Does!)
+    // Cud-chewing lower jaw + Goat Beard OR Cthulhu Writhing Face Tentacles!
     const chew = isDead ? 0 : Math.abs(Math.sin(time * 3.4 + goat.seed)) * 0.06 * hs;
     const chin = [0, -0.38 * hs - chew, hs * 0.72];
-    const beardLen = (dna.beardLen || 0.22) * s * (isBuck ? 1.35 : 0.65);
-    const beardTip = [Math.sin(time * 2.5) * 0.02, chin[1] - beardLen, chin[2] - 0.06 * hs];
-    hTri([-0.18 * hs, chin[1] + 0.08 * hs, chin[2] - 0.14 * hs], [0.18 * hs, chin[1] + 0.08 * hs, chin[2] - 0.14 * hs], beardTip, coatPat, coatEm);
-    hTri([0, chin[1] + 0.06 * hs, chin[2] + 0.12 * hs], [0, chin[1] + 0.06 * hs, chin[2] - 0.22 * hs], beardTip, coatDark, coatEm);
+    if ((mut === 'tentacle_beard' || mut === 'void_wings') && !isDead) {
+        // CTHULHU: 5 writhing eldritch tentacles curling from chin & snout!
+        const tCol = [54, 152, 132];
+        const tTip = [110, 232, 194];
+        for (let t = -2; t <= 2; t++) {
+            const bx = t * 0.10 * hs;
+            const p0 = [bx, chin[1] + 0.08 * hs, chin[2] + (1 - Math.abs(t) * 0.25) * 0.25 * hs];
+            const w1 = Math.sin(time * 3.6 + t * 1.3) * 0.10 * s;
+            const w2 = Math.cos(time * 3.2 + t * 1.7) * 0.14 * s;
+            const p1 = [bx * 1.6 + w1, p0[1] - 0.22 * s, p0[2] + 0.12 * s];
+            const p2 = [bx * 2.2 + w2, p1[1] - 0.22 * s, p1[2] + (t === 0 ? 0.14 : -0.06) * s];
+            hTube(p0, p1, 0.052 * s, 0.036 * s, tCol, 4, 0.3);
+            hTube(p1, p2, 0.036 * s, 0.012 * s, tTip, 4, 0.5);
+        }
+    } else {
+        const beardLen = (dna.beardLen || 0.22) * s * (isBuck ? 1.35 : 0.65);
+        const beardTip = [Math.sin(time * 2.5) * 0.02, chin[1] - beardLen, chin[2] - 0.06 * hs];
+        hTri([-0.18 * hs, chin[1] + 0.08 * hs, chin[2] - 0.14 * hs], [0.18 * hs, chin[1] + 0.08 * hs, chin[2] - 0.14 * hs], beardTip, coatPat, coatEm);
+        hTri([0, chin[1] + 0.06 * hs, chin[2] + 0.12 * hs], [0, chin[1] + 0.06 * hs, chin[2] - 0.22 * hs], beardTip, coatDark, coatEm);
+    }
 
     // Classic Goat Eyes (Golden Amber Iris + Horizontal Black Pupil!)
     const blink = (!isDead && Math.sin(time * 1.8 + goat.seed * 0.1) > 0.95);
@@ -406,15 +533,14 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         const ex = side * hs * 0.56;
         const ey = hs * 0.16;
         const ez = hs * 0.28;
-        // Sclera / golden iris
         hQuad(
             [ex, ey - eyeH, ez - 0.14 * hs],
             [ex + side * 0.03 * hs, ey - eyeH, ez + 0.14 * hs],
             [ex + side * 0.03 * hs, ey + eyeH, ez + 0.14 * hs],
             [ex, ey + eyeH, ez - 0.14 * hs],
-            isDead ? [72, 68, 64] : [244, 212, 92], isDead ? 0 : 0.45
+            isDead ? [72, 68, 64] : (mut === 'void_wings' || mut === 'tentacle_beard' ? [96, 248, 202] : [244, 212, 92]),
+            isDead ? 0 : 0.55
         );
-        // Horizontal rectangular goat pupil!
         if (!blink && !isDead) {
             hQuad(
                 [ex + side * 0.02 * hs, ey - eyeH * 0.32, ez - 0.10 * hs],
@@ -426,7 +552,7 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         }
     }
 
-    // Ears (Perky or Floppy depending on earDroop!)
+    // Ears
     const earLen = (dna.earLength || 0.28) * s * 1.1;
     const earDroop = dna.earDroop ?? 0.25;
     for (const side of [-1, 1]) {
@@ -441,34 +567,41 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         hTri(e0, eTip, [e0[0], e0[1] - 0.10 * hs, e0[2] - 0.10 * hs], coatDark, coatEm);
     }
 
-    // Procedural 3D Horns (Bucks +25% larger, Does sleeker!)
+    // Procedural 3D Goat Horns (Unique Goat Shapes — no plant bloom copy-pastes!)
     const hType = dna.hornType || 'curved';
     const hLen = (dna.hornLen || 0.48) * s * growth * (isBuck ? 1.25 : 0.80);
     const hSpr = (dna.hornSpread || 0.32);
-    const hEm = Math.max(dna.hornGlow || 0, (hType === 'lantern' || hType === 'halo_horns' || hType === 'crystal_spire') ? 0.65 : 0.05);
+    const hEm = Math.max(dna.hornGlow || 0, (hType === 'seraph_crown' || hType === 'abyssal_tendril') ? 0.65 : 0.05);
 
     if (hType !== 'none' && hLen > 0.06) {
         for (const side of [-1, 1]) {
             const hb = [side * hs * 0.28, hs * 0.52, -hs * 0.06];
             if (hType === 'nub') {
                 hTube(hb, [hb[0] + side * 0.08 * s, hb[1] + hLen * 0.45, hb[2] - 0.05 * s], 0.06 * s, 0.02 * s, hornCol, 4, hEm);
-            } else if (hType === 'curved' || hType === 'lantern' || hType === 'third_eye' || hType === 'halo_horns') {
+            } else if (hType === 'curved' || hType === 'four_horn') {
                 const p1 = [hb[0] + side * hLen * hSpr * 0.55, hb[1] + hLen * 0.62, hb[2] - hLen * 0.25];
                 const p2 = [hb[0] + side * hLen * hSpr * 1.05, hb[1] + hLen * 0.86, hb[2] - hLen * 0.72];
                 const p3 = [hb[0] + side * hLen * hSpr * 1.25, hb[1] + hLen * 0.68, hb[2] - hLen * 1.15];
                 hTube(hb, p1, 0.075 * s, 0.06 * s, hornCol, 4, hEm);
                 hTube(p1, p2, 0.06 * s, 0.042 * s, hornCol, 4, hEm);
                 hTube(p2, p3, 0.042 * s, 0.015 * s, hornTip, 4, hEm);
-                if (hType === 'lantern') {
-                    // Glowing hanging lantern orb off each horn tip!
-                    const lSw = Math.sin(time * 2.8 + side) * 0.04;
-                    const lc = [p3[0] + lSw, p3[1] - 0.16 * s, p3[2]];
-                    const lr = 0.11 * s;
-                    hTri([lc[0], lc[1] + lr, lc[2]], [lc[0] - lr, lc[1], lc[2]], [lc[0] + lr, lc[1], lc[2]], hornTip, 0.95);
-                    hTri([lc[0], lc[1] - lr, lc[2]], [lc[0] + lr, lc[1], lc[2]], [lc[0] - lr, lc[1], lc[2]], hornCol, 0.85);
+                if (hType === 'four_horn') {
+                    // Polycerate Jacob-goat second pair sweeping out the sides!
+                    const b2 = [side * hs * 0.42, hs * 0.42, -hs * 0.02];
+                    const q1 = [b2[0] + side * hLen * 0.55, b2[1] + hLen * 0.15, b2[2] - hLen * 0.15];
+                    const q2 = [b2[0] + side * hLen * 0.82, b2[1] - hLen * 0.15, b2[2] + hLen * 0.22];
+                    hTube(b2, q1, 0.065 * s, 0.045 * s, hornCol, 4, hEm);
+                    hTube(q1, q2, 0.045 * s, 0.014 * s, hornTip, 4, hEm);
                 }
+            } else if (hType === 'lyre') {
+                // Tall graceful S-curved lyre horns!
+                const p1 = [hb[0] + side * hLen * 0.45, hb[1] + hLen * 0.52, hb[2] - hLen * 0.10];
+                const p2 = [hb[0] + side * hLen * 0.25, hb[1] + hLen * 1.05, hb[2] - hLen * 0.28];
+                const p3 = [hb[0] + side * hLen * 0.58, hb[1] + hLen * 1.38, hb[2] - hLen * 0.15];
+                hTube(hb, p1, 0.075 * s, 0.055 * s, hornCol, 4, hEm);
+                hTube(p1, p2, 0.055 * s, 0.038 * s, hornCol, 4, hEm);
+                hTube(p2, p3, 0.038 * s, 0.012 * s, hornTip, 4, hEm);
             } else if (hType === 'ram_curl') {
-                // Big bighorn ram spiral looping back, down, and forward past cheeks!
                 const p1 = [hb[0] + side * hLen * 0.45, hb[1] + hLen * 0.45, hb[2] - hLen * 0.30];
                 const p2 = [hb[0] + side * hLen * 0.82, hb[1] - hLen * 0.05, hb[2] - hLen * 0.42];
                 const p3 = [hb[0] + side * hLen * 0.78, hb[1] - hLen * 0.34, hb[2] + hLen * 0.05];
@@ -478,7 +611,6 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
                 hTube(p2, p3, 0.08 * s, 0.06 * s, hornTip, 5, hEm);
                 hTube(p3, p4, 0.06 * s, 0.025 * s, hornTip, 4, hEm);
             } else if (hType === 'spiral') {
-                // Tall corkscrew Markhor horns!
                 let cur = hb;
                 for (let k = 1; k <= 4; k++) {
                     const t = k / 4;
@@ -496,53 +628,34 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
                 const p2 = [hb[0] + side * hLen * 0.90, hb[1] + hLen * 1.05, hb[2] - hLen * 0.35];
                 hTube(hb, p1, 0.065 * s, 0.045 * s, hornCol, 4, hEm);
                 hTube(p1, p2, 0.045 * s, 0.02 * s, hornTip, 4, hEm);
-                // Branching tines!
                 hTube(p1, [p1[0] + side * 0.16 * s, p1[1] + 0.36 * hLen, p1[2] + 0.22 * hLen], 0.038 * s, 0.015 * s, hornTip, 4, hEm);
                 hTube(p2, [p2[0] + side * 0.24 * s, p2[1] + 0.28 * hLen, p2[2] + 0.10 * hLen], 0.03 * s, 0.012 * s, hornTip, 4, hEm);
-            } else if (hType === 'crown') {
-                const gold = [245, 206, 72];
-                const p1 = [hb[0] + side * hLen * 0.35, hb[1] + hLen * 0.72, hb[2]];
-                hTube(hb, p1, 0.06 * s, 0.025 * s, gold, 4, 0.65);
-                hTube([side * hs * 0.12, hs * 0.54, hs * 0.08], [side * hs * 0.16, hs * 0.54 + hLen * 0.62, hs * 0.14], 0.045 * s, 0.015 * s, gold, 4, 0.75);
-            } else if (hType === 'crystal_spire') {
-                const tip = [hb[0] + side * hLen * hSpr * 0.85, hb[1] + hLen * 1.25, hb[2] - hLen * 0.18];
-                hTube(hb, tip, 0.10 * s, 0.01 * s, hornTip, 4, 0.85);
-                const subTip = [hb[0] + side * hLen * 0.65, hb[1] + hLen * 0.75, hb[2] + 0.10 * s];
-                hTube(hb, subTip, 0.06 * s, 0.01 * s, hornCol, 4, 0.75);
-            }
-        }
-
-        // Special center-head mystic features!
-        if (hType === 'third_eye') {
-            const ec = [0, hs * 0.88, hs * 0.10];
-            const er = 0.24 * s;
-            const eBlink = (!isDead && Math.sin(time * 2.1 + 1.0) > 0.94) ? 0.18 : 1.0;
-            for (const zSign of [1, -1]) {
-                const z0 = zSign * 0.03, z1 = zSign * 0.06, z2 = zSign * 0.08;
-                for (let i = 0; i < 6; i++) {
-                    const a0 = (i / 6) * Math.PI * 2, a1 = ((i + 1) / 6) * Math.PI * 2;
-                    hTri(vAdd(ec, [0, 0, z0]), vAdd(ec, [Math.cos(a0) * er, Math.sin(a0) * er * eBlink, z0]), vAdd(ec, [Math.cos(a1) * er, Math.sin(a1) * er * eBlink, z0]), [245, 240, 230], 0.55);
-                    hTri(vAdd(ec, [0, 0, z1]), vAdd(ec, [Math.cos(a0) * er * 0.55, Math.sin(a0) * er * 0.55 * eBlink, z1]), vAdd(ec, [Math.cos(a1) * er * 0.55, Math.sin(a1) * er * 0.55 * eBlink, z1]), hornTip, 0.8);
-                    hTri(vAdd(ec, [0, 0, z2]), vAdd(ec, [Math.cos(a0) * er * 0.24, Math.sin(a0) * er * 0.24 * eBlink, z2]), vAdd(ec, [Math.cos(a1) * er * 0.24, Math.sin(a1) * er * 0.24 * eBlink, z2]), [20, 14, 24], 0);
+            } else if (hType === 'seraph_crown') {
+                // Blazing golden Book-of-Ezekiel sunburst crown horns!
+                const gold = [252, 214, 86];
+                const p1 = [hb[0] + side * hLen * 0.45, hb[1] + hLen * 0.92, hb[2] - hLen * 0.15];
+                const p2 = [hb[0] + side * hLen * 0.18, hb[1] + hLen * 1.15, hb[2] + hLen * 0.10];
+                hTube(hb, p1, 0.065 * s, 0.018 * s, gold, 4, 0.85);
+                hTube([side * hs * 0.14, hs * 0.56, hs * 0.06], p2, 0.05 * s, 0.014 * s, [255, 240, 165], 4, 0.95);
+            } else if (hType === 'abyssal_tendril') {
+                // Cthulhu writhing tentacle horns!
+                let cur = hb;
+                for (let k = 1; k <= 4; k++) {
+                    const t = k / 4;
+                    const wave = Math.sin(time * 3.4 + k * 1.1 + side) * 0.14 * s;
+                    const nxt = [
+                        hb[0] + side * hLen * 0.55 * t + wave,
+                        hb[1] + hLen * 1.05 * t,
+                        hb[2] - hLen * 0.35 * t + Math.cos(time * 2.8 + k) * 0.10 * s
+                    ];
+                    hTube(cur, nxt, 0.08 * s * (1 - (k - 1) * 0.2), 0.08 * s * (1 - k * 0.22), k > 2 ? [96, 238, 198] : [42, 134, 118], 4, 0.65);
+                    cur = nxt;
                 }
-            }
-        } else if (hType === 'halo_horns') {
-            const hc = [0, hs * 0.95 + hLen * 0.35, -hs * 0.15];
-            const hr = 0.34 * s;
-            for (let i = 0; i < 8; i++) {
-                const a0 = (i / 8) * Math.PI * 2 + time * 1.5;
-                const a1 = ((i + 1) / 8) * Math.PI * 2 + time * 1.5;
-                hTri(
-                    vAdd(hc, [Math.cos(a0) * hr, 0, Math.sin(a0) * hr]),
-                    vAdd(hc, [Math.cos(a1) * hr, 0, Math.sin(a1) * hr]),
-                    vAdd(hc, [Math.cos(a1) * hr * 0.80, 0.05 * s, Math.sin(a1) * hr * 0.80]),
-                    [255, 236, 130], 0.95
-                );
             }
         }
     }
 
-    // Transform head triangles into world goat space with gentle curious look-around!
+    // Transform head triangles into world goat space
     const headYaw = isDead ? 0.35 : Math.sin(time * 0.95 + goat.seed) * 0.18;
     const headPitch = isDead ? 0.45 : Math.sin(time * 1.45 + goat.seed) * 0.08;
     const xfHead = (v) => {
@@ -555,25 +668,25 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
     }
 
     // -------------------------------------------------------------------------
-    // 6. ORBITERS & PASTURE / COSMIC AURAS
+    // 6. ORBITERS & EZEKIEL / ABYSSAL AURAS
     // -------------------------------------------------------------------------
     if (dna.orbiter !== 'none' && !isDead && growth > 0.35) {
-        const count = dna.orbiter === 'halo_rings' ? 12 : (dna.orbiter === 'mini_moons' ? 3 : 6);
+        const count = dna.orbiter === 'eye_rings' ? 8 : 6;
         for (let i = 0; i < count; i++) {
             const a = (i / count) * Math.PI * 2 + time * (dna.orbiter === 'hay_motes' ? 0.6 : 1.15);
-            const r = dna.orbiter === 'halo_rings' ? 1.32 : (0.95 + (i % 3) * 0.22);
-            const y = torsoY + 0.35 + Math.sin(time * 1.9 + i * 1.4) * 0.42 + (dna.orbiter === 'halo_rings' ? Math.sin(a) * 0.32 : 0);
+            const r = dna.orbiter === 'eye_rings' ? 1.25 : (0.95 + (i % 3) * 0.22);
+            const y = torsoY + 0.35 + Math.sin(time * 1.9 + i * 1.4) * 0.40;
             const c = [Math.cos(a) * r, y, Math.sin(a) * r];
-            const sz = dna.orbiter === 'mini_moons' ? 0.15 : 0.075;
+            const sz = 0.08;
             const oCol = dna.orbiter === 'butterflies' ? [255, 212, 118] :
                          dna.orbiter === 'hay_motes' ? [242, 224, 140] :
-                         dna.orbiter === 'clover_sparks' ? [132, 238, 165] :
-                         dna.orbiter === 'mini_moons' ? hslToRgb((dna.hornHue + i * 80 + chroma) % 360, 75, 76) :
-                         hslToRgb((dna.hornHue + 120 + chroma) % 360, 90, 72);
-            if (dna.orbiter === 'butterflies') {
-                const flap = Math.sin(time * 12 + i * 2) * sz;
-                addTri(c, vAdd(c, [-sz * 1.4, flap, 0]), vAdd(c, [0, 0, sz]), oCol, 0.75);
-                addTri(c, vAdd(c, [sz * 1.4, flap, 0]), vAdd(c, [0, 0, sz]), oCol, 0.75);
+                         dna.orbiter === 'seraph_feathers' ? [255, 242, 184] :
+                         dna.orbiter === 'void_spores' ? [82, 244, 196] :
+                         [255, 218, 102];
+            if (dna.orbiter === 'butterflies' || dna.orbiter === 'seraph_feathers') {
+                const flap = Math.sin(time * 10 + i * 2) * sz;
+                addTri(c, vAdd(c, [-sz * 1.5, flap, 0]), vAdd(c, [0, 0, sz]), oCol, 0.8);
+                addTri(c, vAdd(c, [sz * 1.5, flap, 0]), vAdd(c, [0, 0, sz]), oCol, 0.8);
             } else {
                 addTri(vAdd(c, [0, sz, 0]), vAdd(c, [-sz, 0, 0]), vAdd(c, [sz, 0, 0]), oCol, 0.95);
                 addTri(vAdd(c, [0, -sz, 0]), vAdd(c, [sz, 0, 0]), vAdd(c, [-sz, 0, 0]), oCol, 0.85);
@@ -842,13 +955,24 @@ export class PS1Renderer {
             ctx.fillRect(vx + 6, vy + vh - 10, 2, 3);
             ctx.fillRect(vx + vw - 10, vy + vh - 12, 2, 3);
         } else {
-            const isCosmic = goat.gen >= 8 || goat.dna.chromaticShift > 0.35;
+            const mut = goat.dna.mutation || 'none';
+            const isCthulhu = mut !== 'too_normal' && (['tentacle_beard', 'six_legs', 'void_wings'].includes(mut) || (goat.gen >= 7 && goat.gen < 10));
+            const isEzekiel = mut !== 'too_normal' && !isCthulhu && (['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(mut) || (goat.gen >= 4 && goat.gen < 7));
+            const isCosmic = isCthulhu || (mut !== 'too_normal' && goat.dna.chromaticShift > 0.35);
             const dusk = (Math.sin(time * 0.07 - 0.6) + 1) * 0.5;
             const sky = ctx.createLinearGradient(vx, vy, vx, vy + vh * 0.68);
             if (isShop) {
                 sky.addColorStop(0, '#3b281c');
                 sky.addColorStop(0.6, '#5c3c28');
                 sky.addColorStop(1, '#7a5236');
+            } else if (isCthulhu) {
+                sky.addColorStop(0, '#0c1f24');
+                sky.addColorStop(0.55, '#153b3c');
+                sky.addColorStop(1, '#24524a');
+            } else if (isEzekiel) {
+                sky.addColorStop(0, '#4a2b1c');
+                sky.addColorStop(0.55, '#8f5928');
+                sky.addColorStop(1, '#e8be6b');
             } else if (isCosmic) {
                 sky.addColorStop(0, '#1f1538');
                 sky.addColorStop(0.55, '#3b2254');

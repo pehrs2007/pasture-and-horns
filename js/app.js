@@ -2,7 +2,7 @@
 import {
     createStarterGoats, breedGoats, getTier, getWeirdnessScore,
     getGoatValue, getButcherYield, GOAT_TYPES, GENDERS, TONICS,
-    COAT_TYPES, HORN_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
+    COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
 } from './genetics.js';
 import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
@@ -41,28 +41,28 @@ const CUSTOMER_ORDERS = [
         npc: { hat: 'mushroom', hatCol: [176, 86, 138], robe: [82, 62, 108], trim: [190, 152, 225], beard: [228, 224, 214] }
     },
     {
-        who: 'WIND WITCH', req: 'RAM BREEDER (+65%)', bonus: 0.65,
-        match: (g) => !g.dead && g.dna.goatType === 'ram',
+        who: 'WIND WITCH', req: '4-HORN/LYRE (+65%)', bonus: 0.65,
+        match: (g) => !g.dead && ['four_horn', 'lyre', 'spiral'].includes(g.dna.hornType),
         npc: { hat: 'witch', hatCol: [48, 84, 92], robe: [54, 104, 112], trim: [145, 224, 232] }
     },
     {
-        who: 'NIGHT HERDER', req: 'GLOW HORNS (+60%)', bonus: 0.60,
-        match: (g) => !g.dead && (g.dna.hornGlow > 0.25 || g.dna.hornType === 'lantern'),
-        npc: { hat: 'hood', hatCol: [42, 48, 56], robe: [38, 44, 52], trim: [108, 212, 158], glowEyes: [120, 245, 168] }
+        who: 'NIGHT HERDER', req: 'EZEKIEL MUT (+75%)', bonus: 0.75,
+        match: (g) => !g.dead && ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(g.dna.mutation),
+        npc: { hat: 'hood', hatCol: [42, 48, 56], robe: [38, 44, 52], trim: [242, 204, 86], glowEyes: [255, 220, 110] }
     },
     {
-        who: 'THE WATCHER', req: 'THIRD EYE (+85%)', bonus: 0.85,
-        match: (g) => !g.dead && g.dna.hornType === 'third_eye',
+        who: 'THE WATCHER', req: 'BODY EYES (+85%)', bonus: 0.85,
+        match: (g) => !g.dead && (g.dna.mutation === 'body_eyes' || g.dna.mutation === 'void_wings'),
         npc: { hat: 'hood', hatCol: [124, 38, 54], robe: [94, 28, 44], trim: [242, 178, 92], glowEyes: [255, 210, 96] }
     },
     {
-        who: 'STARGAZER', req: 'ASTRAL/ORBIT (+80%)', bonus: 0.80,
-        match: (g) => !g.dead && (g.dna.orbiter !== 'none' || g.dna.floatingGap > 0.04),
-        npc: { hat: 'wizard', hatCol: [56, 46, 118], robe: [48, 40, 104], trim: [245, 208, 96], beard: [215, 220, 235] }
+        who: 'STARGAZER', req: 'CTHULHU MUT (+90%)', bonus: 0.90,
+        match: (g) => !g.dead && ['tentacle_beard', 'six_legs', 'void_wings'].includes(g.dna.mutation),
+        npc: { hat: 'wizard', hatCol: [28, 68, 72], robe: [24, 56, 62], trim: [96, 240, 198], beard: [185, 220, 215] }
     },
     {
-        who: 'ROYAL HERDER', req: 'RARE BELL (+65%)', bonus: 0.65,
-        match: (g) => !g.dead && ['floral_wreath', 'crystal_charm', 'floating_rune'].includes(g.dna.collarType),
+        who: 'ROYAL HERDER', req: 'SERAPH CROWN (+65%)', bonus: 0.65,
+        match: (g) => !g.dead && (g.dna.hornType === 'seraph_crown' || g.dna.collarType === 'bronze_censer'),
         npc: { hat: 'crown', robe: [138, 42, 74], trim: [242, 204, 56] }
     },
     {
@@ -72,7 +72,7 @@ const CUSTOMER_ORDERS = [
     },
     {
         who: 'THE BRIEFCASE', req: 'WEIRDNESS 50+ (+75%)', bonus: 0.75,
-        match: (g) => !g.dead && getWeirdnessScore(g.dna) >= 50,
+        match: (g) => !g.dead && (getWeirdnessScore(g.dna) >= 50 || g.dna.mutation === 'too_normal'),
         npc: { hat: 'cap', hatCol: [58, 64, 72], robe: [54, 62, 74], shirt: [195, 202, 208], trim: [36, 42, 58], skin: [204, 178, 162], glowEyes: [148, 224, 186] }
     },
     {
@@ -112,7 +112,7 @@ class PS1GoatPastureGame {
 
         this.pendingKids = null;
         this.confirmRestart = false;
-        this.confirmButcher = false;
+        this.butcherGame = null;
         this.hitboxes = [];
 
         // Interactive dragging & wall painting state in Pen
@@ -140,7 +140,6 @@ class PS1GoatPastureGame {
     }
 
     defaultPenWalls() {
-        // Vertical wooden fence down center column (c = 5) separating Bucks (left) & Does (right)!
         const s = new Set();
         for (let r = 0; r < PEN_ROWS; r++) s.add(`5,${r}`);
         return s;
@@ -151,11 +150,11 @@ class PS1GoatPastureGame {
             tin_cans: 2,
             growth_milk: 1,
             wild_clover: 1,
-            fey_salt: 1,
-            ocular_curd: 0,
-            astral_oats: 0,
+            seraph_salt: 1,
+            ocular_curd: 1,
+            abyssal_oats: 0,
             prism_fleece: 0,
-            relic_bell: 0
+            humble_hay: 0
         };
     }
 
@@ -444,7 +443,18 @@ class PS1GoatPastureGame {
             downY = lastY = pt.y;
             this.canvas.setPointerCapture(e.pointerId);
 
-            if (this.pendingKids || this.confirmRestart || this.confirmButcher) return;
+            if (this.butcherGame && !this.butcherGame.done) {
+                const bg = this.butcherGame;
+                // Allow CANCEL button tap before first cut (y >= 384)
+                if (bg.cutIdx === 0 && pt.y >= 382) return;
+                bg.slicing = true;
+                bg.cleaverX = pt.x;
+                bg.cleaverY = pt.y;
+                bg.trail = [{ x: pt.x, y: pt.y }];
+                return;
+            }
+
+            if (this.pendingKids || this.confirmRestart || this.butcherGame) return;
 
             if (pt.y >= 22 && pt.y <= 246) {
                 draggingStage = true;
@@ -473,6 +483,21 @@ class PS1GoatPastureGame {
 
         this.canvas.addEventListener('pointermove', (e) => {
             const pt = this.canvasCoords(e);
+            if (this.butcherGame && this.butcherGame.slicing && !this.butcherGame.done) {
+                const bg = this.butcherGame;
+                bg.cleaverX = pt.x;
+                bg.cleaverY = pt.y;
+                bg.trail.push({ x: pt.x, y: pt.y });
+                const cut = bg.cuts[bg.cutIdx];
+                if (cut && bg.trail.length >= 4) {
+                    const ys = bg.trail.map(p => p.y);
+                    const minY = Math.min(...ys), maxY = Math.max(...ys);
+                    if (minY <= cut.y1 + 36 && maxY >= cut.y2 - 26) {
+                        this.finishButcherCut();
+                    }
+                }
+                return;
+            }
             if (draggingStage) {
                 this.rotY += (pt.x - lastX) * 0.024;
                 this.tiltX = Math.max(-0.22, Math.min(0.85, this.tiltX + (pt.y - lastY) * 0.015));
@@ -506,6 +531,22 @@ class PS1GoatPastureGame {
             const moved = Math.hypot(pt.x - downX, pt.y - downY);
             draggingStage = false;
 
+            if (this.butcherGame && this.butcherGame.slicing) {
+                const bg = this.butcherGame;
+                bg.slicing = false;
+                if (!bg.done && bg.trail.length >= 3) {
+                    const cut = bg.cuts[bg.cutIdx];
+                    const ys = bg.trail.map(p => p.y);
+                    const span = Math.max(...ys) - Math.min(...ys);
+                    if (cut && span >= (cut.y2 - cut.y1) * 0.55) {
+                        this.finishButcherCut();
+                        return;
+                    }
+                }
+                bg.trail = [];
+                if (moved >= 8) return;
+            }
+
             if (this.wallDrawAction) {
                 this.wallDrawAction = null;
                 this.saveState();
@@ -518,7 +559,6 @@ class PS1GoatPastureGame {
                 this.dragGoatId = null;
                 this.dragMoved = false;
                 if (wasDragged && g) {
-                    // If dropped on a wall cell, snap cleanly to nearest open grass cell
                     const cell = this.worldToCell(g.penX, g.penY);
                     if (this.isWallCell(cell.c, cell.r)) {
                         const open = this.findNearestOpenCell(cell.c, cell.r);
@@ -552,6 +592,7 @@ class PS1GoatPastureGame {
             this.dragGoatId = null;
             this.dragMoved = false;
             this.wallDrawAction = null;
+            if (this.butcherGame) { this.butcherGame.slicing = false; this.butcherGame.trail = []; }
         });
     }
 
@@ -645,31 +686,101 @@ class PS1GoatPastureGame {
         this.audio.playClick();
     }
 
-    openButcherConfirm() {
+    startButcherMinigame() {
         const g = this.getSelected();
         if (g.dead) { this.showToast('GOAT ALREADY PASSED - CLEAR PEN'); return; }
         if (g.locked) { this.showToast('GOAT IS LOCKED! UNLOCK FIRST'); return; }
         if (this.goats.length <= 2) { this.showToast('KEEP AT LEAST 2 GOATS!'); return; }
-        this.confirmButcher = true;
+        this.butcherGame = {
+            goat: g,
+            cutIdx: 0,
+            cuts: [
+                { name: '1. SHOULDER', x1: 118, y1: 176, x2: 118, y2: 332, done: false, grade: null, mult: 1.0 },
+                { name: '2. LOIN CUT', x1: 164, y1: 172, x2: 164, y2: 336, done: false, grade: null, mult: 1.0 },
+                { name: '3. HAUNCH',   x1: 210, y1: 176, x2: 210, y2: 332, done: false, grade: null, mult: 1.0 }
+            ],
+            slicing: false,
+            cleaverX: 118,
+            cleaverY: 176,
+            trail: [],
+            particles: [],
+            done: false,
+            grade: 'B',
+            qualityMult: 1.0,
+            yieldInfo: null
+        };
         this.audio.playClick();
     }
 
-    butcherSelected() {
-        const g = this.getSelected();
-        this.confirmButcher = false;
-        if (g.dead || g.locked || this.goats.length <= 2) return;
+    finishButcherCut() {
+        const bg = this.butcherGame;
+        if (!bg || bg.done) return;
+        const cut = bg.cuts[bg.cutIdx];
+        if (!cut) return;
 
-        const yieldInfo = getButcherYield(g);
-        this.coins += yieldInfo.gold;
-        if (yieldInfo.bonusId) {
-            this.inventory[yieldInfo.bonusId] = (this.inventory[yieldInfo.bonusId] || 0) + 1;
+        // Score horizontal accuracy along the dotted cut line!
+        let errSum = 0;
+        for (const p of bg.trail) errSum += Math.abs(p.x - cut.x1);
+        const avgErr = bg.trail.length ? (errSum / bg.trail.length) : 25;
+
+        if (avgErr <= 10) {
+            cut.grade = 'PERFECT!';
+            cut.mult = 1.40;
+            cut.col = '#ffd66b';
+        } else if (avgErr <= 20) {
+            cut.grade = 'CLEAN!';
+            cut.mult = 1.15;
+            cut.col = '#78d4a2';
+        } else {
+            cut.grade = 'ROUGH';
+            cut.mult = 0.88;
+            cut.col = '#e88b6a';
+        }
+        cut.done = true;
+        bg.slicing = false;
+        bg.trail = [];
+        this.audio.playButcher();
+
+        // Spawn chunky pixel chop particles along the cut!
+        for (let i = 0; i < 14; i++) {
+            bg.particles.push({
+                x: cut.x1 + (Math.random() - 0.5) * 14,
+                y: cut.y1 + Math.random() * (cut.y2 - cut.y1),
+                vx: (Math.random() - 0.5) * 70,
+                vy: -25 - Math.random() * 45,
+                col: i % 3 === 0 ? '#ffd66b' : '#d94848',
+                life: 0.65
+            });
+        }
+
+        bg.cutIdx++;
+        if (bg.cutIdx >= bg.cuts.length) {
+            const avgMult = bg.cuts.reduce((acc, c) => acc + c.mult, 0) / bg.cuts.length;
+            bg.qualityMult = avgMult;
+            bg.grade = avgMult >= 1.30 ? 'S' : (avgMult >= 1.12 ? 'A' : (avgMult >= 0.96 ? 'B' : 'C'));
+            bg.yieldInfo = getButcherYield(bg.goat, avgMult);
+            bg.done = true;
+            this.audio.playCoin();
+        }
+    }
+
+    collectButcherReward() {
+        const bg = this.butcherGame;
+        if (!bg || !bg.done) return;
+        const g = bg.goat;
+        const yInfo = bg.yieldInfo;
+        this.butcherGame = null;
+
+        this.coins += yInfo.gold;
+        if (yInfo.bonusId) {
+            this.inventory[yInfo.bonusId] = (this.inventory[yInfo.bonusId] || 0) + 1;
         }
         this.goats = this.goats.filter(x => x.id !== g.id);
         this.selectedId = this.goats[0].id;
         this.ensureDistinctParents();
-        this.audio.playButcher();
-        const extra = yieldInfo.bonusId ? ` & ${yieldInfo.bonusLabel}` : '';
-        this.showToast(`BUTCHERED! +${yieldInfo.gold}G${extra}`);
+        this.audio.playCoin();
+        const extra = yInfo.bonusId ? ` & ${yInfo.bonusLabel}` : '';
+        this.showToast(`GRADE ${bg.grade}! +${yInfo.gold}G${extra}`);
         this.saveState();
     }
 
@@ -681,6 +792,7 @@ class PS1GoatPastureGame {
         const gA = this.getGoat(this.parentAId);
         const gB = this.getGoat(this.parentBId);
         if (gA.id === gB.id) { this.showToast('PARENTS A & B MUST BE DIFFERENT!'); return; }
+        if (gA.dna.gender === gB.dna.gender) { this.showToast('ONLY BUCK (M) + DOE (F) CAN BREED!'); return; }
         if (gA.dead || gB.dead) { this.showToast('CANNOT BREED PASSED GOATS!'); return; }
         if (gA.growth < 0.99 || gB.growth < 0.99) { this.showToast('WAIT FOR PARENTS TO GROW UP!'); return; }
 
@@ -705,6 +817,7 @@ class PS1GoatPastureGame {
         const d = goat.dna;
         const keys = [
             ['type:' + d.goatType, d.goatType],
+            ['mut:' + (d.mutation || 'none'), d.mutation || 'none'],
             ['horn:' + d.hornType, d.hornType],
             ['coat:' + d.coatType, d.coatType],
             ['collar:' + d.collarType, d.collarType],
@@ -833,7 +946,7 @@ class PS1GoatPastureGame {
 
         this.pendingKids = null;
         this.confirmRestart = false;
-        this.confirmButcher = false;
+        this.butcherGame = null;
         this.dragGoatId = null;
         this.dragMoved = false;
         this.wallDrawAction = null;
@@ -1072,7 +1185,18 @@ class PS1GoatPastureGame {
             h.y += h.vy * dt; h.life -= dt;
             if (h.life <= 0) this.loveHearts.splice(i, 1);
         }
-        if (this.autoSpin && !this.pendingKids) this.rotY += dt * 0.34;
+        if (this.butcherGame && this.butcherGame.particles.length) {
+            const pts = this.butcherGame.particles;
+            for (let i = pts.length - 1; i >= 0; i--) {
+                const p = pts[i];
+                p.vy += 120 * dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                if (p.life <= 0) pts.splice(i, 1);
+            }
+        }
+        if (this.autoSpin && !this.pendingKids && !this.butcherGame) this.rotY += dt * 0.34;
 
         this.renderFrame();
         requestAnimationFrame((t) => this.loop(t));
@@ -1203,9 +1327,9 @@ class PS1GoatPastureGame {
         else if (this.tab === 'shop') this.renderShopTab(ctx, sel);
         else if (this.tab === 'dna') this.renderDnaTab(ctx, sel);
 
-        // 5. KIDS, BUTCHER & RESTART MODALS
+        // 5. KIDS, BUTCHER MINIGAME & RESTART MODALS
         if (this.pendingKids) this.renderKidsModal(ctx);
-        if (this.confirmButcher) this.renderButcherModal(ctx);
+        if (this.butcherGame) this.renderButcherMinigame(ctx);
         if (this.confirmRestart) this.renderRestartModal(ctx);
 
         // 6. TOAST
@@ -1249,7 +1373,7 @@ class PS1GoatPastureGame {
                 bg: '#592020', hi: '#e86a6a', textCol: '#ffd8d8',
                 disabled: !!sel.locked || this.goats.length <= 2
             });
-            this.addHit(193, 278, 62, 26, () => this.openButcherConfirm());
+            this.addHit(193, 278, 62, 26, () => this.startButcherMinigame());
 
             drawPS1Button(ctx, 258, 278, 54, 26, sel.locked ? '*LOCK' : 'LOCK', {
                 bg: sel.locked ? '#5c491e' : '#2b241d',
@@ -1264,17 +1388,18 @@ class PS1GoatPastureGame {
             });
         }
 
-        // Row 2: Breeding Pairing Table (tap Parent A or B to pick directly from the Pen!)
+        // Row 2: Breeding Pairing Table (ONLY M + F can breed!)
         drawPS1Box(ctx, 8, 310, W - 16, 126, '#1b1612', '#5c4e40');
-        drawPixelText(ctx, 'BREEDING PAIR (TAP A OR B TO PICK FROM PEN)', 15, 317, '#e6c982');
+        drawPixelText(ctx, 'BREEDING PAIR (BUCK M + DOE F ONLY)', 15, 317, '#e6c982');
 
         const gA = this.getGoat(this.parentAId);
         const gB = this.getGoat(this.parentBId);
         const sA = GENDERS[gA.dna.gender] || GENDERS.doe;
         const sB = GENDERS[gB.dna.gender] || GENDERS.doe;
+        const pairValidSex = gA.dna.gender !== gB.dna.gender;
 
-        drawPS1Box(ctx, 15, 330, 136, 40, '#26211a', '#82bf75');
-        drawPixelText(ctx, `A:${gA.name.slice(0, 11)}(${sA.short})`, 21, 336, '#a8e09b');
+        drawPS1Box(ctx, 15, 330, 136, 40, '#26211a', sA.color);
+        drawPixelText(ctx, `A:${gA.name.slice(0, 11)}(${sA.short})`, 21, 336, sA.color);
         drawPixelText(ctx, gA.dead ? 'GONE' : (gA.growth >= 0.99 ? `GEN ${gA.gen} READY` : `KID ${Math.floor(gA.growth * 100)}%`), 21, 348, gA.growth >= 0.99 && !gA.dead ? '#d8ceb4' : '#ff94b2');
         drawPixelText(ctx, '[PICK IN PEN]', 21, 359, '#82bf75');
         this.addHit(15, 330, 136, 40, () => {
@@ -1284,10 +1409,10 @@ class PS1GoatPastureGame {
             this.showToast('TAP ANY GOAT IN PEN FOR PARENT A');
         });
 
-        drawPixelText(ctx, 'X', 160, 346, '#e6c982', 1, 'center');
+        drawPixelText(ctx, pairValidSex ? 'X' : '!', 160, 346, pairValidSex ? '#78d4a2' : '#ff6b6b', 1, 'center');
 
-        drawPS1Box(ctx, 169, 330, 136, 40, '#26211a', '#cf7ea8');
-        drawPixelText(ctx, `B:${gB.name.slice(0, 11)}(${sB.short})`, 175, 336, '#f2a2cc');
+        drawPS1Box(ctx, 169, 330, 136, 40, '#26211a', sB.color);
+        drawPixelText(ctx, `B:${gB.name.slice(0, 11)}(${sB.short})`, 175, 336, sB.color);
         drawPixelText(ctx, gB.dead ? 'GONE' : (gB.growth >= 0.99 ? `GEN ${gB.gen} READY` : `KID ${Math.floor(gB.growth * 100)}%`), 175, 348, gB.growth >= 0.99 && !gB.dead ? '#d8ceb4' : '#ff94b2');
         drawPixelText(ctx, '[PICK IN PEN]', 175, 359, '#cf7ea8');
         this.addHit(169, 330, 136, 40, () => {
@@ -1314,9 +1439,9 @@ class PS1GoatPastureGame {
         drawPixelText(ctx, `${gSexInfo.label}: ${gSexInfo.bonus}`, 160, 408, gSexInfo.color, 1, 'center');
         drawPixelText(ctx, `${gTypeInfo.label} - STAMINA:${Math.round((sel.dna.stamina ?? 0.45) * 100)}% MAX HAY:${sel.dna.bloatLimit || 92}%`, 160, 421, '#a79e8c', 1, 'center');
 
-        // Big BREED GOATS Button (y: 444..480)
-        const canBreed = gA.id !== gB.id && !gA.dead && !gB.dead && gA.growth >= 0.99 && gB.growth >= 0.99 && this.goats.length < MAX_PEN;
-        drawPS1Button(ctx, 8, 444, W - 16, 36, 'BREED GOATS', {
+        // Big BREED GOATS Button (requires 1 Buck M + 1 Doe F!)
+        const canBreed = gA.id !== gB.id && pairValidSex && !gA.dead && !gB.dead && gA.growth >= 0.99 && gB.growth >= 0.99 && this.goats.length < MAX_PEN;
+        drawPS1Button(ctx, 8, 444, W - 16, 36, pairValidSex ? 'BREED GOATS (M + F)' : 'NEED 1 BUCK (M) & 1 DOE (F)', {
             bg: '#8a5919', hi: '#ffd66b', textCol: '#fff7e0', disabled: !canBreed
         });
         this.addHit(8, 444, W - 16, 36, () => this.startBreed());
@@ -1682,7 +1807,7 @@ class PS1GoatPastureGame {
     }
 
     renderDnaTab(ctx, sel) {
-        const totalTraits = Object.keys(GOAT_TYPES).length + HORN_TYPES.length + COAT_TYPES.length + COLLAR_TYPES.length + ORBITER_TYPES.length + SILHOUETTES.length;
+        const totalTraits = Object.keys(GOAT_TYPES).length + MUTATION_TYPES.length + HORN_TYPES.length + COAT_TYPES.length + COLLAR_TYPES.length + ORBITER_TYPES.length + SILHOUETTES.length;
         drawPS1Button(ctx, 8, 274, 148, 18, 'GOAT GENOME', { active: this.dnaSubTab === 'genome' });
         this.addHit(8, 274, 148, 18, () => { this.dnaSubTab = 'genome'; this.audio.playClick(); });
         drawPS1Button(ctx, 162, 274, 150, 18, `LOG ${this.discovered.size}/${totalTraits}`, { active: this.dnaSubTab === 'log', hi: '#ffd66b' });
@@ -1702,13 +1827,13 @@ class PS1GoatPastureGame {
 
         const pairs = [
             ['GENDER', gs.label],
+            ['MUTATION', (d.mutation || 'none').replace('_', ' ').slice(0, 8)],
             ['STAMINA', `${Math.round((d.stamina ?? 0.45) * 100)}%`],
             ['MAX HAY', `${d.bloatLimit || 92}%`],
             ['BODY LEN', d.bodyLen.toFixed(2)],
             ['LEG HGT', d.legHeight.toFixed(2)],
             ['NECK LEN', d.neckLen.toFixed(2)],
             ['BEARD', d.beardLen.toFixed(2)],
-            ['EAR LEN', d.earLength.toFixed(2)],
             ['FLOAT', d.floatingGap > 0.03 ? d.floatingGap.toFixed(2) : 'NONE'],
             ['COAT', d.coatType.slice(0, 8)],
             ['COAT HUE', `${Math.round(d.coatHue)}`],
@@ -1735,7 +1860,8 @@ class PS1GoatPastureGame {
     renderHerdLog(ctx) {
         const categories = [
             { title: 'GOAT BREEDS (+15G EACH)', prefix: 'type:', list: Object.keys(GOAT_TYPES) },
-            { title: 'HORNS & ODDITIES',        prefix: 'horn:', list: HORN_TYPES },
+            { title: 'BODY MUTATIONS (+15G)',   prefix: 'mut:',  list: MUTATION_TYPES },
+            { title: 'HORNS & CROWNS',          prefix: 'horn:', list: HORN_TYPES },
             { title: 'COATS & PATTERNS',        prefix: 'coat:', list: COAT_TYPES },
             { title: 'COLLARS, AURAS & BODIES', prefix: 'collar:', list: COLLAR_TYPES, extra: [
                 ...ORBITER_TYPES.map(o => ['orb:' + o, o]),
@@ -1744,7 +1870,7 @@ class PS1GoatPastureGame {
         ];
         const cat = categories[this.logPage % categories.length];
         drawPixelText(ctx, cat.title, 10, 298, '#ffd66b');
-        drawPS1Button(ctx, 242, 294, 70, 16, `PG ${this.logPage + 1}/4`, { active: true });
+        drawPS1Button(ctx, 242, 294, 70, 16, `PG ${(this.logPage % categories.length) + 1}/${categories.length}`, { active: true });
         this.addHit(242, 294, 70, 16, () => {
             this.logPage = (this.logPage + 1) % categories.length;
             this.audio.playClick();
@@ -1778,6 +1904,9 @@ class PS1GoatPastureGame {
             const tier = getTier(child.gen);
             const gt = GOAT_TYPES[child.dna.goatType] || GOAT_TYPES.dairy;
             const gs = GENDERS[child.dna.gender] || GENDERS.doe;
+            const mut = child.dna.mutation && child.dna.mutation !== 'none'
+                ? child.dna.mutation.replace('_', ' ').slice(0, 12)
+                : child.dna.hornType.replace('_', ' ').slice(0, 12);
 
             drawPS1Box(ctx, cx, cy, cw, ch, '#1b1612', tier.color);
             this.renderer.renderInViewport(
@@ -1788,7 +1917,7 @@ class PS1GoatPastureGame {
             drawPixelText(ctx, child.name.split(' ')[0].slice(0, 12), cx + cw / 2, cy + 102, tier.color, 1, 'center');
             drawPixelText(ctx, (child.name.split(' ')[1] || '').slice(0, 12), cx + cw / 2, cy + 113, '#fff7e0', 1, 'center');
             drawPixelText(ctx, gt.label, cx + cw / 2, cy + 128, gt.color, 1, 'center');
-            drawPixelText(ctx, child.dna.hornType.replace('_', ' ').slice(0, 12), cx + cw / 2, cy + 141, '#bfb49d', 1, 'center');
+            drawPixelText(ctx, mut, cx + cw / 2, cy + 141, child.dna.mutation && child.dna.mutation !== 'none' ? '#ff9ee0' : '#bfb49d', 1, 'center');
             drawPixelText(ctx, `W:${getWeirdnessScore(child.dna)} (${gs.short})`, cx + cw / 2, cy + 155, '#ffd66b', 1, 'center');
 
             this.addHit(cx, cy, cw, ch, () => this.pickKid(child));
@@ -1798,25 +1927,138 @@ class PS1GoatPastureGame {
         this.addHit(100, 348, 120, 24, () => { this.pendingKids = null; this.audio.playClick(); });
     }
 
-    renderButcherModal(ctx) {
-        const g = this.getSelected();
-        const yInfo = getButcherYield(g);
-        const gs = GENDERS[g.dna.gender] || GENDERS.doe;
-        ctx.fillStyle = 'rgba(12, 9, 7, 0.84)';
+    renderButcherMinigame(ctx) {
+        const bg = this.butcherGame;
+        if (!bg) return;
+
+        ctx.fillStyle = 'rgba(12, 9, 7, 0.88)';
         ctx.fillRect(0, 0, W, H);
         this.addHit(0, 0, W, H, () => {});
 
-        drawPS1Box(ctx, 20, 178, W - 40, 138, '#241e19', '#e86a6a', '#0d0a08');
-        drawPixelText(ctx, `BUTCHER ${g.name.slice(0, 14)}?`, W / 2, 196, '#ff8a8a', 1, 'center');
-        drawPixelText(ctx, `${gs.label} - GEN ${g.gen} (${Math.round(g.growth * 100)}% GROWN)`, W / 2, 212, gs.color, 1, 'center');
-        drawPixelText(ctx, `MEAT & HIDE: +${yInfo.gold}G`, W / 2, 232, '#ffd66b', 1, 'center');
-        drawPixelText(ctx, `BONUS: ${yInfo.bonusLabel}`, W / 2, 247, '#78d4a2', 1, 'center');
+        drawPS1Box(ctx, 16, 76, 288, 366, '#241e19', '#e86a6a', '#0d0a08');
+        drawPixelText(ctx, `BUTCHER BLOCK: ${bg.goat.name.slice(0, 12)}`, W / 2, 86, '#ff8a8a', 1, 'center');
 
-        drawPS1Button(ctx, 36, 274, 116, 28, 'BUTCHER', { bg: '#6b2222', hi: '#ff7a7a', textCol: '#fff2f2' });
-        this.addHit(36, 274, 116, 28, () => this.butcherSelected());
+        const activeCut = bg.cuts[bg.cutIdx];
+        if (!bg.done && activeCut) {
+            drawPixelText(ctx, `SWIPE DOWN: ${activeCut.name}`, W / 2, 100, '#ffd66b', 1, 'center');
+        } else {
+            drawPixelText(ctx, `GRADE ${bg.grade} - PRIME CUTS!`, W / 2, 100, '#ffd66b', 1, 'center');
+        }
 
-        drawPS1Button(ctx, 168, 274, 116, 28, 'CANCEL', { bg: '#362d24', hi: '#8a7964' });
-        this.addHit(168, 274, 116, 28, () => { this.confirmButcher = false; this.audio.playClick(); });
+        // Rustic PS1 wooden butcher's block
+        const bx = 28, by = 116, bw = 264, bh = 244;
+        drawPS1Box(ctx, bx, by, bw, bh, '#6e4b2e', '#9e7049', '#2b1c10');
+        ctx.fillStyle = '#5a3c23';
+        for (let py = by + 18; py < by + bh - 6; py += 22) {
+            ctx.fillRect(bx + 4, py, bw - 8, 2);
+        }
+        ctx.fillStyle = '#7d5636';
+        for (let py = by + 20; py < by + bh - 6; py += 22) {
+            ctx.fillRect(bx + 4, py, bw - 8, 1);
+        }
+        // Corner iron bolts
+        ctx.fillStyle = '#332922';
+        for (const [rx, ry] of [[bx + 6, by + 6], [bx + bw - 11, by + 6], [bx + 6, by + bh - 11], [bx + bw - 11, by + bh - 11]]) {
+            ctx.fillRect(rx, ry, 5, 5);
+        }
+
+        // Render the 3D goat laid side-on on the butcher's block
+        this.renderer.renderGoatOnPasture(bg.goat, Math.PI / 2, 0.12, this.time, 160, 260, 108, null);
+
+        // Draw completed & active primal cut lines
+        for (let i = 0; i < bg.cuts.length; i++) {
+            const c = bg.cuts[i];
+            if (c.done) {
+                ctx.fillStyle = '#3b0c0c';
+                ctx.fillRect(c.x1 - 2, c.y1, 5, c.y2 - c.y1);
+                ctx.fillStyle = '#d94848';
+                ctx.fillRect(c.x1 - 1, c.y1, 2, c.y2 - c.y1);
+                drawPixelText(ctx, c.grade, c.x1, c.y1 - 14, c.col || '#ffd66b', 1, 'center');
+            } else if (i === bg.cutIdx && !bg.done) {
+                // Pulsing dotted cut guide
+                const pulse = Math.sin(this.time * 9) > 0;
+                ctx.fillStyle = pulse ? '#ffd66b' : '#ffffff';
+                for (let dy = c.y1; dy < c.y2; dy += 10) {
+                    ctx.fillRect(c.x1 - 1, dy, 2, 5);
+                }
+                // Animated downward arrow indicator
+                const ay = Math.floor(c.y1 + 8 + ((this.time * 88) % Math.max(20, c.y2 - c.y1 - 20)));
+                ctx.fillStyle = '#ffd66b';
+                ctx.fillRect(c.x1 - 4, ay, 8, 2);
+                ctx.fillRect(c.x1 - 2, ay + 2, 4, 2);
+                ctx.fillRect(c.x1 - 1, ay + 4, 2, 2);
+
+                // START & END target circles
+                ctx.fillStyle = '#78d4a2';
+                ctx.fillRect(c.x1 - 5, c.y1 - 5, 10, 10);
+                ctx.fillStyle = '#1d4a2d';
+                ctx.fillRect(c.x1 - 3, c.y1 - 3, 6, 6);
+                drawPixelText(ctx, 'START', c.x1, c.y1 - 16, '#78d4a2', 1, 'center');
+
+                ctx.fillStyle = '#ff7a7a';
+                ctx.fillRect(c.x2 - 5, c.y2 - 5, 10, 10);
+                ctx.fillStyle = '#5c1a1a';
+                ctx.fillRect(c.x2 - 3, c.y2 - 3, 6, 6);
+                drawPixelText(ctx, 'END', c.x2, c.y2 + 8, '#ff7a7a', 1, 'center');
+            }
+        }
+
+        // Draw active swipe trail
+        if (bg.slicing && bg.trail.length > 1) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(bg.trail[0].x, bg.trail[0].y);
+            for (let i = 1; i < bg.trail.length; i++) {
+                ctx.lineTo(bg.trail[i].x, bg.trail[i].y);
+            }
+            ctx.stroke();
+        }
+
+        // Draw chunky pixel Butcher's Cleaver
+        if (!bg.done && activeCut) {
+            const cx = Math.round(bg.slicing ? bg.cleaverX : activeCut.x1 + 14);
+            const cy = Math.round(bg.slicing ? bg.cleaverY : activeCut.y1 - 4 + Math.sin(this.time * 6) * 3);
+            // Steel blade
+            ctx.fillStyle = '#7a8796';
+            ctx.fillRect(cx - 12, cy - 10, 22, 14);
+            ctx.fillStyle = '#cfd8e3';
+            ctx.fillRect(cx - 11, cy - 9, 20, 11);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(cx - 11, cy + 1, 20, 2);
+            // Hanging hole in blade
+            ctx.fillStyle = '#241e19';
+            ctx.fillRect(cx - 8, cy - 7, 3, 3);
+            // Wooden handle
+            ctx.fillStyle = '#472812';
+            ctx.fillRect(cx + 10, cy - 8, 12, 6);
+            ctx.fillStyle = '#7a4926';
+            ctx.fillRect(cx + 11, cy - 7, 10, 4);
+        }
+
+        // Draw chop sparks/particles
+        for (const p of bg.particles) {
+            ctx.fillStyle = p.col;
+            ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 3, 3);
+        }
+
+        // Footer controls / summary
+        if (!bg.done) {
+            drawPixelText(ctx, `CUT ${bg.cutIdx + 1}/3 - HOLD & SWIPE DOWN`, W / 2, 370, '#cfc4a4', 1, 'center');
+            if (bg.cutIdx === 0) {
+                drawPS1Button(ctx, 100, 396, 120, 28, 'CANCEL', { bg: '#362d24', hi: '#8a7964' });
+                this.addHit(100, 396, 120, 28, () => { this.butcherGame = null; this.audio.playClick(); });
+            } else {
+                drawPixelText(ctx, 'KEEP SLICING TO FINISH!', W / 2, 404, '#e6c982', 1, 'center');
+            }
+        } else {
+            drawPS1Box(ctx, 28, 366, 264, 34, '#1b1612', '#ffd66b');
+            drawPixelText(ctx, `MEAT & HIDE: +${bg.yieldInfo.gold}G`, W / 2, 372, '#ffd66b', 1, 'center');
+            drawPixelText(ctx, `BONUS: ${bg.yieldInfo.bonusLabel}`, W / 2, 386, '#78d4a2', 1, 'center');
+
+            drawPS1Button(ctx, 64, 406, 192, 28, `COLLECT +${bg.yieldInfo.gold}G`, { bg: '#2c5434', hi: '#82e09b', textCol: '#fff7e0' });
+            this.addHit(64, 406, 192, 28, () => this.collectButcherReward());
+        }
     }
 
     renderRestartModal(ctx) {
