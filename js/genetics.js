@@ -30,16 +30,22 @@ export const TIERS = [
     { minGen: 10, name: 'Typical?', color: '#efe7d6' }
 ];
 
-// Farmstead Storefront Items (Care & Unique Goat Mutation Tonics)
+// Special Mutation Injections (ONLY obtainable from Rare Dealers for Meat + Gold!)
+export const INJECTIONS = [
+    { id: 'ocular_shot',   name: 'OCULAR SHOT',   short: 'OCULAR',   goldCost: 55,  color: '#ff94b2', mutation: 'body_eyes',      desc: 'INJECTS BODY EYES' },
+    { id: 'seraph_shot',   name: 'SERAPH SHOT',   short: 'SERAPH',   goldCost: 75,  color: '#ffd66b', mutation: 'seraph_wings',   desc: 'INJECTS 6 WINGS' },
+    { id: 'ophanim_shot',  name: 'OPHANIM SHOT',  short: 'OPHANIM',  goldCost: 90,  color: '#ffe48a', mutation: 'ophanim_wheels', desc: 'INJECTS EYE WHEELS' },
+    { id: 'tentacle_shot', name: 'CTHULHU SHOT',  short: 'CTHULHU',  goldCost: 110, color: '#6ef0c8', mutation: 'tentacle_beard', desc: 'INJECTS TENTACLES' },
+    { id: 'hexapod_shot',  name: 'HEXAPOD SHOT',  short: '6-LEGS',   goldCost: 120, color: '#5ce0d8', mutation: 'six_legs',       desc: 'INJECTS 6 LEGS+FIN' },
+    { id: 'void_shot',     name: 'VOID SHOT',     short: 'VOID',     goldCost: 145, color: '#c98aff', mutation: 'void_wings',     desc: 'INJECTS VOID WINGS' },
+    { id: 'normal_shot',   name: 'NORMALCY SHOT', short: 'NORMAL',   goldCost: 130, color: '#efe7d6', mutation: 'too_normal',     desc: 'RESETS TO TYPICAL' }
+];
+
+// Care items + Injections lookup (nothing is buyable directly in the storefront!)
 export const TONICS = [
-    { id: 'tin_cans',     name: 'TIN CANS',     short: 'CANS',   price: 10, color: '#e88b6a', kind: 'feed',    desc: 'SNACKS FOR BILLY GOATS' },
-    { id: 'growth_milk',  name: 'GROWTH MILK',  short: 'MILK',   price: 18, color: '#78d4a2', kind: 'instant', desc: 'INSTANT FULL GROWN' },
-    { id: 'wild_clover',  name: 'WILD CLOVER',  short: 'CLOVER', price: 24, color: '#a8e09b', kind: 'cross',   desc: '4-HORN/BILLY/SHEPHERD' },
-    { id: 'seraph_salt',  name: 'SERAPH SALT',  short: 'SERAPH', price: 34, color: '#ffd66b', kind: 'cross',   desc: '6 WINGS & EZEKIEL RING' },
-    { id: 'ocular_curd',  name: 'OCULAR CURD',  short: 'OCULAR', price: 42, color: '#ff94b2', kind: 'cross',   desc: 'BLINKING BODY EYES!' },
-    { id: 'abyssal_oats', name: 'ABYSSAL OATS', short: 'CTHULH', price: 56, color: '#6ef0c8', kind: 'cross',   desc: 'TENTACLES, 6 LEGS, MAW' },
-    { id: 'prism_fleece', name: 'PRISM FLEECE', short: 'PRISM',  price: 48, color: '#c98aff', kind: 'cross',   desc: 'CHROMA COAT & GLOW' },
-    { id: 'humble_hay',   name: 'HUMBLE HAY',   short: 'HUMBLE', price: 38, color: '#e6d8b5', kind: 'cross',   desc: 'BACK TO TYPICAL GOAT' }
+    { id: 'tin_cans',    name: 'TIN CANS',    short: 'CANS', price: 0, color: '#e88b6a', kind: 'feed',    desc: 'SNACKS FOR BILLY GOATS' },
+    { id: 'growth_milk', name: 'GROWTH MILK', short: 'MILK', price: 0, color: '#78d4a2', kind: 'instant', desc: 'INSTANT FULL GROWN' },
+    ...INJECTIONS.map(inj => ({ ...inj, price: inj.goldCost, kind: 'cross' }))
 ];
 
 let nextGoatId = 1;
@@ -148,27 +154,48 @@ export function getButcherYield(goat, qualityMult = 1.0) {
     const maturity = 0.45 + 0.55 * (goat.growth ?? 1.0);
     const genderMult = goat.dna.gender === 'buck' ? 1.15 : 1.0;
     const base = getGoatValue(goat);
-    const gold = Math.max(8, Math.round((base * 0.80 + sizeFactor * 8) * maturity * genderMult * qualityMult));
+    const gold = Math.max(10, Math.round((base * 0.90 + sizeFactor * 9) * maturity * genderMult * qualityMult));
 
+    // Only farm-care bonuses drop from clean butchering — mutations come from Rare Dealer injections!
     let bonusId = null;
     let bonusLabel = 'CHEVON & HIDE';
-    if (['tentacle_beard', 'six_legs', 'void_wings'].includes(goat.dna.mutation)) {
-        bonusId = 'abyssal_oats';
-        bonusLabel = '+1 ABYSSAL OATS';
-    } else if (['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(goat.dna.mutation)) {
-        bonusId = 'seraph_salt';
-        bonusLabel = '+1 SERAPH SALT';
-    } else if (goat.dna.gender === 'doe' && (goat.dna.goatType === 'dairy' || goat.dna.goatType === 'clover')) {
+    if (goat.dna.gender === 'doe' && (goat.dna.goatType === 'dairy' || goat.dna.goatType === 'clover') && qualityMult >= 1.10) {
         bonusId = 'growth_milk';
         bonusLabel = '+1 GROWTH MILK';
-    } else if (goat.dna.goatType === 'billy' || goat.dna.goatType === 'ram') {
+    } else if ((goat.dna.goatType === 'billy' || goat.dna.goatType === 'ram') && qualityMult >= 1.10) {
         bonusId = 'tin_cans';
-        bonusLabel = '+1 TIN CAN SCRAP';
-    } else if (qualityMult >= 1.25) {
-        bonusId = 'wild_clover';
-        bonusLabel = '+1 WILD CLOVER';
+        bonusLabel = '+1 TIN CANS';
     }
     return { gold, bonusId, bonusLabel };
+}
+
+let nextMeatId = 1;
+export function createMeatCut(goat, grade, qualityMult = 1.0) {
+    const yInfo = getButcherYield(goat, qualityMult);
+    const mut = goat.dna.mutation || 'none';
+    const isEzekiel = ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(mut);
+    const isCthulhu = ['tentacle_beard', 'six_legs', 'void_wings'].includes(mut);
+    let cutTag = 'CHEVON';
+    let color = '#d45555';
+    if (isCthulhu) { cutTag = 'VOID CUT'; color = '#6ef0c8'; }
+    else if (isEzekiel) { cutTag = 'SERAPH CUT'; color = '#ffd66b'; }
+    else if (mut === 'too_normal') { cutTag = 'PURE CUT'; color = '#efe7d6'; }
+    else if (grade === 'S') { cutTag = 'PRIME CUT'; color = '#ff9482'; }
+    else if (goat.dna.goatType === 'billy') { cutTag = 'BILLY CUT'; color = '#e88b6a'; }
+
+    return {
+        id: Date.now() + (nextMeatId++),
+        name: goat.name.split(' ')[0].slice(0, 8),
+        cutTag,
+        grade,
+        value: yInfo.gold,
+        gen: goat.gen,
+        goatType: goat.dna.goatType,
+        gender: goat.dna.gender,
+        mutation: mut,
+        weirdness: getWeirdnessScore(goat.dna),
+        color
+    };
 }
 
 export function getGrowDuration(gen) {
@@ -288,16 +315,26 @@ export function breedGoats(gA, gB, tonicId = null) {
     const gender = Math.random() < 0.5 ? 'buck' : 'doe';
     let goatType = Math.random() < 0.5 ? a.goatType : b.goatType;
     let silhouette = Math.random() < 0.5 ? (a.silhouette || 'standard') : (b.silhouette || 'standard');
-    if (Math.random() < 0.18) silhouette = pick(SILHOUETTES);
-    let mutation = Math.random() < 0.5 ? (a.mutation || 'none') : (b.mutation || 'none');
+    if (Math.random() < 0.14) silhouette = pick(SILHOUETTES);
+
+    // Mutations are rare and recessive: harder to pass down naturally!
+    const aMut = a.mutation || 'none';
+    const bMut = b.mutation || 'none';
+    let mutation = 'none';
+    if (aMut !== 'none' && bMut !== 'none') {
+        mutation = Math.random() < 0.65 ? (Math.random() < 0.5 ? aMut : bMut) : 'none';
+    } else if (aMut !== 'none' || bMut !== 'none') {
+        mutation = Math.random() < 0.30 ? (aMut !== 'none' ? aMut : bMut) : 'none';
+    }
+
     let coatType = Math.random() < 0.5 ? a.coatType : b.coatType;
     let hornType = Math.random() < 0.5 ? a.hornType : b.hornType;
     let collarType = Math.random() < 0.5 ? a.collarType : b.collarType;
     let orbiter = Math.random() < 0.5 ? a.orbiter : b.orbiter;
 
-    if (Math.random() < 0.18) coatType = pick(['short', 'shaggy', 'spotted', 'belted', 'angora', 'striped']);
-    if (Math.random() < 0.20 && hornType !== 'ram_curl') hornType = pick(['nub', 'curved', 'spiral', 'lyre', 'antler']);
-    if (Math.random() < 0.14) collarType = pick(['rope', 'brass_bell', 'leather', 'floral_wreath']);
+    if (Math.random() < 0.14) coatType = pick(['short', 'shaggy', 'spotted', 'belted', 'angora', 'striped']);
+    if (Math.random() < 0.14 && hornType !== 'ram_curl') hornType = pick(['nub', 'curved', 'spiral', 'lyre', 'antler']);
+    if (Math.random() < 0.10) collarType = pick(['rope', 'brass_bell', 'leather', 'floral_wreath']);
 
     let stamina = mixNum(a.stamina ?? 0.45, b.stamina ?? 0.45, 0.15, 0.95, 0.22);
     let bloatLimit = Math.round(mixNum(a.bloatLimit ?? 90, b.bloatLimit ?? 90, 74, 99, 0.20));
@@ -319,43 +356,39 @@ export function breedGoats(gA, gB, tonicId = null) {
         earDroop: mixNum(a.earDroop, b.earDroop, -0.25, 0.95, 0.28),
         beardLen: mixNum(a.beardLen, b.beardLen, 0.08, 0.58, 0.26),
         tailLen: mixNum(a.tailLen, b.tailLen, 0.14, 0.42, 0.22),
-        floatingGap: mixNum(a.floatingGap, b.floatingGap, 0.0, 0.40, 0.14),
+        floatingGap: mixNum(a.floatingGap, b.floatingGap, 0.0, 0.40, 0.12),
 
         coatType,
-        coatHue: mixHue(a.coatHue, b.coatHue, gen < 2 ? 22 : 65 + naturalWeird * 80),
-        coatSat: mixNum(a.coatSat, b.coatSat, 10, gen < 2 ? 48 : 88, 0.24),
-        coatLight: mixNum(a.coatLight, b.coatLight, 24, 88, 0.22),
-        patternHue: mixHue(a.patternHue, b.patternHue, gen < 2 ? 30 : 120),
-        patternAmt: mixNum(a.patternAmt, b.patternAmt, 0.0, 0.95, 0.24),
-        shagginess: mixNum(a.shagginess, b.shagginess, 0.05, 0.95, 0.22),
+        coatHue: mixHue(a.coatHue, b.coatHue, gen < 2 ? 20 : 48 + naturalWeird * 50),
+        coatSat: mixNum(a.coatSat, b.coatSat, 10, gen < 2 ? 44 : 82, 0.22),
+        coatLight: mixNum(a.coatLight, b.coatLight, 24, 88, 0.20),
+        patternHue: mixHue(a.patternHue, b.patternHue, gen < 2 ? 26 : 90),
+        patternAmt: mixNum(a.patternAmt, b.patternAmt, 0.0, 0.95, 0.22),
+        shagginess: mixNum(a.shagginess, b.shagginess, 0.05, 0.95, 0.20),
 
         hornType,
-        hornLen: mixNum(a.hornLen, b.hornLen, 0.22, 1.05, 0.25),
-        hornSpread: mixNum(a.hornSpread, b.hornSpread, 0.18, 0.72, 0.24),
-        hornCurl: mixNum(a.hornCurl, b.hornCurl, 0.05, 0.95, 0.26),
-        hornHue: mixHue(a.hornHue, b.hornHue, gen < 2 ? 32 : 130),
-        hornGlow: mixNum(a.hornGlow, b.hornGlow, 0.0, 1.0, 0.15),
-        chromaticShift: mixNum(a.chromaticShift, b.chromaticShift, 0.0, 1.0, 0.12),
+        hornLen: mixNum(a.hornLen, b.hornLen, 0.22, 1.05, 0.24),
+        hornSpread: mixNum(a.hornSpread, b.hornSpread, 0.18, 0.72, 0.22),
+        hornCurl: mixNum(a.hornCurl, b.hornCurl, 0.05, 0.95, 0.24),
+        hornHue: mixHue(a.hornHue, b.hornHue, gen < 2 ? 28 : 90),
+        hornGlow: mixNum(a.hornGlow, b.hornGlow, 0.0, 1.0, 0.10),
+        chromaticShift: mixNum(a.chromaticShift, b.chromaticShift, 0.0, 1.0, 0.08),
         orbiter,
 
-        bobSpeed: mixNum(a.bobSpeed, b.bobSpeed, 0.9, 3.0, 0.22),
-        bobAmp: mixNum(a.bobAmp, b.bobAmp, 0.02, 0.12, 0.22),
-        breathPulse: mixNum(a.breathPulse, b.breathPulse, 0.0, 0.18, 0.15),
+        bobSpeed: mixNum(a.bobSpeed, b.bobSpeed, 0.9, 3.0, 0.20),
+        bobAmp: mixNum(a.bobAmp, b.bobAmp, 0.02, 0.12, 0.20),
+        breathPulse: mixNum(a.breathPulse, b.breathPulse, 0.0, 0.18, 0.12),
 
         collarType,
-        collarHue: mixHue(a.collarHue, b.collarHue, gen < 2 ? 24 : 85),
-        bellHue: mixHue(a.bellHue, b.bellHue, gen < 2 ? 24 : 110)
+        collarHue: mixHue(a.collarHue, b.collarHue, gen < 2 ? 22 : 70),
+        bellHue: mixHue(a.bellHue, b.bellHue, gen < 2 ? 22 : 90)
     };
 
-    // Natural Era Progression:
-    // Gen 2-3: Folklore (4-horns, spiral, antlers)
-    // Gen 4-6: Book of Ezekiel (Body Eyes, 6 Seraphim Wings, Ophanim Spinning Eye-Wheels!)
-    // Gen 7-9: Cthulhu (Tentacle Beard, 6 Spider/Abyssal Legs, Void Membrane Wings, Abyssal Tendrils!)
-    // Gen 10+: Full-Circle Back to Typical Goat!
-    if (gen >= 2 && gen < 4 && Math.random() < 0.30) {
+    // Ultra-rare spontaneous mutations (mutations primarily come from Rare Dealer Injections!)
+    if (gen >= 2 && gen < 4 && Math.random() < 0.12) {
         dna.hornType = pick(['four_horn', 'lyre', 'antler', 'spiral']);
-        if (Math.random() < 0.35) dna.goatType = pick(['shepherd', 'ram', 'billy', 'clover']);
-    } else if (gen >= 4 && gen < 7 && Math.random() < 0.55) {
+        if (Math.random() < 0.25) dna.goatType = pick(['shepherd', 'ram', 'billy', 'clover']);
+    } else if (gen >= 4 && gen < 7 && Math.random() < 0.04) {
         dna.mutation = pick(['body_eyes', 'seraph_wings', 'ophanim_wheels']);
         dna.hornType = pick(['seraph_crown', 'four_horn', 'lyre']);
         dna.hornGlow = Math.max(dna.hornGlow, rand(0.45, 0.85));
@@ -363,19 +396,18 @@ export function breedGoats(gA, gB, tonicId = null) {
         dna.collarType = 'bronze_censer';
         dna.orbiter = pick(['seraph_feathers', 'eye_rings']);
         if (dna.mutation === 'ophanim_wheels') dna.floatingGap = Math.max(dna.floatingGap, rand(0.14, 0.28));
-    } else if (gen >= 7 && gen < 10 && Math.random() < 0.65) {
+    } else if (gen >= 7 && gen < 10 && Math.random() < 0.05) {
         dna.mutation = pick(['tentacle_beard', 'six_legs', 'void_wings']);
         dna.hornType = pick(['abyssal_tendril', 'four_horn', 'ram_curl']);
         dna.coatType = 'abyssal';
-        dna.coatHue = rand(150, 215); // Deep sea green / teal / slate!
+        dna.coatHue = rand(150, 215);
         dna.coatSat = rand(40, 72);
         dna.coatLight = rand(24, 42);
         dna.collarType = 'eldritch_sigil';
         dna.orbiter = pick(['void_spores', 'eye_rings']);
         dna.breathPulse = Math.max(dna.breathPulse, rand(0.06, 0.14));
         dna.floatingGap = Math.max(dna.floatingGap, rand(0.10, 0.26));
-    } else if (gen >= 10 && !tonicId) {
-        // FULL CIRCLE: Transcended madness so far it loops right back to an impeccably Typical Goat!
+    } else if (gen >= 10 && !tonicId && Math.random() < 0.07) {
         dna.mutation = 'too_normal';
         dna.silhouette = 'standard';
         dna.coatType = pick(['short', 'spotted', 'belted']);
@@ -392,26 +424,30 @@ export function breedGoats(gA, gB, tonicId = null) {
         dna.collarType = 'brass_bell';
     }
 
-    // Tonic Catalysts (override/steer mutations!)
-    if (tonicId === 'wild_clover') {
-        dna.goatType = pick(['billy', 'shepherd', 'clover', 'ram']);
-        dna.hornType = pick(['four_horn', 'ram_curl', 'antler']);
-        if (dna.goatType === 'billy') { dna.bloatLimit = 96; dna.beardLen = Math.max(0.4, dna.beardLen); }
-    } else if (tonicId === 'seraph_salt') {
-        dna.mutation = pick(['seraph_wings', 'ophanim_wheels']);
+    // Special Rare-Dealer Mutation Injections (guaranteed mutation delivery!)
+    if (tonicId === 'ocular_shot') {
+        dna.mutation = 'body_eyes';
+        dna.hornGlow = Math.max(dna.hornGlow, 0.55);
+        dna.breathPulse = Math.max(dna.breathPulse, rand(0.06, 0.14));
+        dna.orbiter = 'eye_rings';
+    } else if (tonicId === 'seraph_shot') {
+        dna.mutation = 'seraph_wings';
         dna.hornType = 'seraph_crown';
         dna.coatType = 'gilded';
         dna.hornGlow = Math.max(dna.hornGlow, rand(0.65, 0.95));
         dna.collarType = 'bronze_censer';
-        dna.orbiter = pick(['seraph_feathers', 'eye_rings']);
-        dna.floatingGap = Math.max(dna.floatingGap, rand(0.14, 0.28));
-    } else if (tonicId === 'ocular_curd') {
-        dna.mutation = 'body_eyes';
-        dna.hornGlow = Math.max(dna.hornGlow, 0.50);
-        dna.breathPulse = Math.max(dna.breathPulse, rand(0.06, 0.14));
+        dna.orbiter = 'seraph_feathers';
+        dna.floatingGap = Math.max(dna.floatingGap, rand(0.12, 0.22));
+    } else if (tonicId === 'ophanim_shot') {
+        dna.mutation = 'ophanim_wheels';
+        dna.hornType = 'seraph_crown';
+        dna.coatType = 'gilded';
+        dna.hornGlow = Math.max(dna.hornGlow, rand(0.70, 0.98));
+        dna.collarType = 'bronze_censer';
         dna.orbiter = 'eye_rings';
-    } else if (tonicId === 'abyssal_oats') {
-        dna.mutation = pick(['tentacle_beard', 'six_legs', 'void_wings']);
+        dna.floatingGap = Math.max(dna.floatingGap, rand(0.16, 0.28));
+    } else if (tonicId === 'tentacle_shot') {
+        dna.mutation = 'tentacle_beard';
         dna.hornType = 'abyssal_tendril';
         dna.coatType = 'abyssal';
         dna.coatHue = rand(152, 205);
@@ -420,11 +456,27 @@ export function breedGoats(gA, gB, tonicId = null) {
         dna.collarType = 'eldritch_sigil';
         dna.orbiter = 'void_spores';
         dna.breathPulse = Math.max(dna.breathPulse, 0.10);
-    } else if (tonicId === 'prism_fleece') {
-        dna.chromaticShift = Math.max(dna.chromaticShift, rand(0.55, 1.0));
-        dna.patternAmt = Math.max(dna.patternAmt, rand(0.70, 1.0));
-        dna.coatSat = 88;
-    } else if (tonicId === 'humble_hay') {
+    } else if (tonicId === 'hexapod_shot') {
+        dna.mutation = 'six_legs';
+        dna.hornType = pick(['abyssal_tendril', 'four_horn']);
+        dna.coatType = 'abyssal';
+        dna.coatHue = rand(160, 212);
+        dna.coatSat = 52;
+        dna.coatLight = 28;
+        dna.collarType = 'eldritch_sigil';
+        dna.orbiter = 'void_spores';
+    } else if (tonicId === 'void_shot') {
+        dna.mutation = 'void_wings';
+        dna.hornType = 'abyssal_tendril';
+        dna.coatType = 'abyssal';
+        dna.coatHue = rand(165, 225);
+        dna.coatSat = 64;
+        dna.coatLight = 26;
+        dna.collarType = 'eldritch_sigil';
+        dna.orbiter = 'void_spores';
+        dna.floatingGap = Math.max(dna.floatingGap, rand(0.14, 0.28));
+        dna.breathPulse = Math.max(dna.breathPulse, 0.12);
+    } else if (tonicId === 'normal_shot') {
         dna.mutation = 'too_normal';
         dna.silhouette = 'standard';
         dna.coatType = 'short';
@@ -435,6 +487,7 @@ export function breedGoats(gA, gB, tonicId = null) {
         dna.hornGlow = 0;
         dna.chromaticShift = 0;
         dna.floatingGap = 0;
+        dna.breathPulse = 0;
         dna.orbiter = 'none';
         dna.collarType = 'brass_bell';
     }

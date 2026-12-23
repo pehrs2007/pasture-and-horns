@@ -1,17 +1,18 @@
-// PASTURE & HORNS — Unified PS1 Canvas Pasture, Wooden Goat Pen, Adjacency & Barn Storefront
+// PASTURE & HORNS — Unified PS1 Canvas Pasture, Wooden Goat Pen, 12-Slot Meat Fridge & Rare Dealers
 import {
     createStarterGoats, breedGoats, getTier, getWeirdnessScore,
-    getGoatValue, getButcherYield, GOAT_TYPES, GENDERS, TONICS,
+    getGoatValue, getButcherYield, createMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
-} from './genetics.js';
+} from './genetics.js?v=fridge1';
 import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dbutcher3';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
 import { CozyAudio } from './cozyaudio.js?v=3dbutcher';
 
 const W = 320;
 const H = 520;
-const SAVE_KEY = 'pasture_horns_ps1_v2';
+const SAVE_KEY = 'pasture_horns_ps1_v3';
 const MAX_PEN = 12;
+const MAX_FRIDGE = 12;
 const PEN_X = 17;
 const PEN_Y = 308;
 const PEN_COLS = 11;
@@ -19,66 +20,88 @@ const PEN_ROWS = 8;
 const CELL_W = 26;
 const CELL_H = 24;
 
-const CUSTOMER_ORDERS = [
+// Regular Storefront Customers — they buy butchered GOAT MEAT from your 12-slot Fridge for Gold!
+const MEAT_BUYERS = [
     {
-        who: 'CHEF BROM', req: 'BILLY GOAT (+65%)', bonus: 0.65,
-        match: (g) => !g.dead && g.dna.goatType === 'billy',
+        who: 'BUTCHER PETE', req: 'ANY MEAT (+20%)', bonus: 0.20,
+        match: (m) => !!m,
+        npc: { hat: 'cap', hatCol: [48, 62, 86], robe: [66, 86, 114], shirt: [176, 188, 198], trim: [32, 42, 62] }
+    },
+    {
+        who: 'CHEF BROM', req: 'GRADE A/S (+60%)', bonus: 0.60,
+        match: (m) => !!m && (m.grade === 'S' || m.grade === 'A'),
         npc: { hat: 'chef', robe: [236, 232, 224], trim: [195, 72, 66], beard: [120, 74, 44] }
     },
     {
-        who: 'HERMIT ED', req: 'MOUNTAIN (+55%)', bonus: 0.55,
-        match: (g) => !g.dead && (g.dna.goatType === 'mountain' || g.dna.stamina >= 0.72),
+        who: 'HERMIT ED', req: 'BUCK MEAT (+45%)', bonus: 0.45,
+        match: (m) => !!m && m.gender === 'buck',
         npc: { hat: 'straw', robe: [122, 102, 76], trim: [90, 148, 92], glasses: true }
     },
     {
-        who: 'CHEESEMAKER', req: 'CLOVER GOAT (+60%)', bonus: 0.60,
-        match: (g) => !g.dead && g.dna.goatType === 'clover',
+        who: 'TAVERN KEEP', req: 'BILLY MEAT (+60%)', bonus: 0.60,
+        match: (m) => !!m && m.goatType === 'billy',
         npc: { hat: 'straw', robe: [222, 184, 72], trim: [52, 42, 34] }
     },
     {
-        who: 'FLOCK SAGE', req: 'SHEPHERD (+65%)', bonus: 0.65,
-        match: (g) => !g.dead && (g.dna.goatType === 'shepherd' || g.dna.hornType === 'antler'),
-        npc: { hat: 'mushroom', hatCol: [176, 86, 138], robe: [82, 62, 108], trim: [190, 152, 225], beard: [228, 224, 214] }
-    },
-    {
-        who: 'WIND WITCH', req: '4-HORN/LYRE (+65%)', bonus: 0.65,
-        match: (g) => !g.dead && ['four_horn', 'lyre', 'spiral'].includes(g.dna.hornType),
-        npc: { hat: 'witch', hatCol: [48, 84, 92], robe: [54, 104, 112], trim: [145, 224, 232] }
-    },
-    {
-        who: 'NIGHT HERDER', req: 'EZEKIEL MUT (+75%)', bonus: 0.75,
-        match: (g) => !g.dead && ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(g.dna.mutation),
-        npc: { hat: 'hood', hatCol: [42, 48, 56], robe: [38, 44, 52], trim: [242, 204, 86], glowEyes: [255, 220, 110] }
-    },
-    {
-        who: 'THE WATCHER', req: 'BODY EYES (+85%)', bonus: 0.85,
-        match: (g) => !g.dead && (g.dna.mutation === 'body_eyes' || g.dna.mutation === 'void_wings'),
-        npc: { hat: 'hood', hatCol: [124, 38, 54], robe: [94, 28, 44], trim: [242, 178, 92], glowEyes: [255, 210, 96] }
-    },
-    {
-        who: 'STARGAZER', req: 'CTHULHU MUT (+90%)', bonus: 0.90,
-        match: (g) => !g.dead && ['tentacle_beard', 'six_legs', 'void_wings'].includes(g.dna.mutation),
-        npc: { hat: 'wizard', hatCol: [28, 68, 72], robe: [24, 56, 62], trim: [96, 240, 198], beard: [185, 220, 215] }
-    },
-    {
-        who: 'ROYAL HERDER', req: 'SERAPH CROWN (+65%)', bonus: 0.65,
-        match: (g) => !g.dead && (g.dna.hornType === 'seraph_crown' || g.dna.collarType === 'bronze_censer'),
+        who: 'ROYAL COOK', req: 'GEN 2+ CUT (+55%)', bonus: 0.55,
+        match: (m) => !!m && m.gen >= 2,
         npc: { hat: 'crown', robe: [138, 42, 74], trim: [242, 204, 56] }
     },
     {
-        who: 'DR. WALTER', req: 'GEN 2+ ADULT (+45%)', bonus: 0.45,
-        match: (g) => !g.dead && g.gen >= 2 && g.growth >= 0.99,
+        who: 'NIGHT HERDER', req: 'EZEKIEL CUT (+85%)', bonus: 0.85,
+        match: (m) => !!m && ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(m.mutation),
+        npc: { hat: 'hood', hatCol: [42, 48, 56], robe: [38, 44, 52], trim: [242, 204, 86], glowEyes: [255, 220, 110] }
+    },
+    {
+        who: 'STARGAZER', req: 'CTHULHU CUT (+95%)', bonus: 0.95,
+        match: (m) => !!m && ['tentacle_beard', 'six_legs', 'void_wings'].includes(m.mutation),
+        npc: { hat: 'wizard', hatCol: [28, 68, 72], robe: [24, 56, 62], trim: [96, 240, 198], beard: [185, 220, 215] }
+    }
+];
+
+// Rare Storefront Dealers — NEVER pay gold; instead they demand MEAT + GOLD in trade for a Mutation Injection!
+const RARE_DEALERS = [
+    {
+        isDealer: true, who: 'THE OCULIST', req: 'ANY MEAT + 55G', goldCost: 55,
+        rewardId: 'ocular_shot', rewardShort: 'OCULAR SHOT', color: '#ff94b2',
+        match: (m) => !!m,
+        npc: { hat: 'hood', hatCol: [124, 38, 54], robe: [94, 28, 44], trim: [242, 178, 92], glowEyes: [255, 210, 96] }
+    },
+    {
+        isDealer: true, who: 'SERAPH BROKER', req: 'GRADE A/S + 75G', goldCost: 75,
+        rewardId: 'seraph_shot', rewardShort: 'SERAPH SHOT', color: '#ffd66b',
+        match: (m) => !!m && (m.grade === 'S' || m.grade === 'A'),
+        npc: { hat: 'crown', robe: [128, 78, 28], trim: [255, 224, 110], glowEyes: [255, 236, 150] }
+    },
+    {
+        isDealer: true, who: 'WHEEL KEEPER', req: 'GRADE A/S + 90G', goldCost: 90,
+        rewardId: 'ophanim_shot', rewardShort: 'OPHANIM SHOT', color: '#ffe48a',
+        match: (m) => !!m && (m.grade === 'S' || m.grade === 'A'),
+        npc: { hat: 'hood', hatCol: [62, 48, 24], robe: [48, 38, 22], trim: [255, 212, 78], glowEyes: [255, 224, 96] }
+    },
+    {
+        isDealer: true, who: 'DEEP FISHER', req: 'GEN 2+ CUT + 110G', goldCost: 110,
+        rewardId: 'tentacle_shot', rewardShort: 'CTHULHU SHOT', color: '#6ef0c8',
+        match: (m) => !!m && m.gen >= 2,
+        npc: { hat: 'witch', hatCol: [24, 72, 76], robe: [20, 58, 66], trim: [96, 240, 198], glowEyes: [96, 240, 198] }
+    },
+    {
+        isDealer: true, who: 'DR. WALTER', req: 'GEN 2+ CUT + 120G', goldCost: 120,
+        rewardId: 'hexapod_shot', rewardShort: 'HEXAPOD SHOT', color: '#5ce0d8',
+        match: (m) => !!m && m.gen >= 2,
         npc: { hat: 'scientist', robe: [212, 214, 210], shirt: [158, 174, 184], trim: [156, 38, 38], hair: [204, 202, 198], glasses: true }
     },
     {
-        who: 'THE BRIEFCASE', req: 'WEIRDNESS 50+ (+75%)', bonus: 0.75,
-        match: (g) => !g.dead && (getWeirdnessScore(g.dna) >= 50 || g.dna.mutation === 'too_normal'),
-        npc: { hat: 'cap', hatCol: [58, 64, 72], robe: [54, 62, 74], shirt: [195, 202, 208], trim: [36, 42, 58], skin: [204, 178, 162], glowEyes: [148, 224, 186] }
+        isDealer: true, who: 'THE WATCHER', req: 'EZEKIEL + 145G', goldCost: 145,
+        rewardId: 'void_shot', rewardShort: 'VOID SHOT', color: '#c98aff',
+        match: (m) => !!m && ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(m.mutation),
+        npc: { hat: 'wizard', hatCol: [56, 26, 82], robe: [38, 18, 62], trim: [201, 138, 255], glowEyes: [220, 160, 255] }
     },
     {
-        who: 'GUARD BARNARD', req: 'ANY ADULT (+25%)', bonus: 0.25,
-        match: (g) => !g.dead && g.growth >= 0.99,
-        npc: { hat: 'cap', hatCol: [48, 62, 86], robe: [66, 86, 114], shirt: [176, 188, 198], trim: [32, 42, 62] }
+        isDealer: true, who: 'THE BRIEFCASE', req: 'MUTATED + 130G', goldCost: 130,
+        rewardId: 'normal_shot', rewardShort: 'NORMALCY SHOT', color: '#efe7d6',
+        match: (m) => !!m && m.mutation !== 'none' && m.mutation !== 'too_normal',
+        npc: { hat: 'cap', hatCol: [58, 64, 72], robe: [54, 62, 74], shirt: [195, 202, 208], trim: [36, 42, 58], skin: [204, 178, 162], glowEyes: [148, 224, 186] }
     }
 ];
 
@@ -94,10 +117,11 @@ class PS1GoatPastureGame {
         this.penMode = 'inspect';  // 'inspect' | 'care' | 'pickA' | 'pickB' | 'wall'
         this.dnaSubTab = 'genome'; // 'genome' | 'log'
         this.logPage = 0;
-        this.shopPage = 0;
         this.discovered = new Set();
 
         this.goats = [];
+        this.fridge = [];          // 12-slot chilled meat locker for butchered goats!
+        this.selectedMeatId = null;
         this.penWalls = this.defaultPenWalls();
         this.selectedId = null;
         this.parentAId = null;
@@ -134,7 +158,7 @@ class PS1GoatPastureGame {
         this.loadState();
         this.ensureDistinctParents();
         for (const g of this.goats) this.registerDiscoveries(g, true);
-        this.orders = [this.rollOrder(), this.rollOrder()];
+        this.orders = this.rollStorefrontPair();
         this.bindPointer();
         requestAnimationFrame((t) => this.loop(t));
     }
@@ -147,24 +171,51 @@ class PS1GoatPastureGame {
 
     defaultInventory() {
         return {
-            tin_cans: 2,
+            tin_cans: 1,
             growth_milk: 1,
-            wild_clover: 1,
-            seraph_salt: 1,
-            ocular_curd: 1,
-            abyssal_oats: 0,
-            prism_fleece: 0,
-            humble_hay: 0
+            ocular_shot: 0,
+            seraph_shot: 0,
+            ophanim_shot: 0,
+            tentacle_shot: 0,
+            hexapod_shot: 0,
+            void_shot: 0,
+            normal_shot: 0
         };
     }
 
-    rollOrder(excludeWho = null) {
-        const genMax = this.goats.length ? Math.max(...this.goats.map(g => g.gen)) : 0;
-        let pool = CUSTOMER_ORDERS.filter(o => o.who !== excludeWho);
-        if (genMax < 2) {
-            pool = pool.filter(o => !['THE WATCHER', 'STARGAZER', 'THE BRIEFCASE'].includes(o.who));
+    getSelectedMeat() {
+        if (!this.fridge.length) return null;
+        return this.fridge.find(m => m.id === this.selectedMeatId) || this.fridge[0];
+    }
+
+    rollOrder(excludeWho = null, allowDealer = true) {
+        const hasMutMeat = this.fridge.some(m => m.mutation && m.mutation !== 'none');
+        const hasEzekiel = this.fridge.some(m => ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(m.mutation));
+        const genMax = Math.max(
+            this.goats.length ? Math.max(...this.goats.map(g => g.gen)) : 0,
+            this.fridge.length ? Math.max(...this.fridge.map(m => m.gen)) : 0
+        );
+
+        // ~28% chance a Rare Mutation Dealer visits the storefront (demanding Meat + Gold for an Injection!)
+        if (allowDealer && Math.random() < 0.28) {
+            let dPool = RARE_DEALERS.filter(d => d.who !== excludeWho);
+            if (!hasEzekiel) dPool = dPool.filter(d => d.rewardId !== 'void_shot');
+            if (!hasMutMeat) dPool = dPool.filter(d => d.rewardId !== 'normal_shot');
+            if (genMax < 2) dPool = dPool.filter(d => !['tentacle_shot', 'hexapod_shot'].includes(d.rewardId));
+            if (dPool.length) return dPool[Math.floor(Math.random() * dPool.length)];
+        }
+
+        let pool = MEAT_BUYERS.filter(o => o.who !== excludeWho);
+        if (genMax < 2 && !hasMutMeat) {
+            pool = pool.filter(o => !['NIGHT HERDER', 'STARGAZER'].includes(o.who));
         }
         return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    rollStorefrontPair() {
+        const first = this.rollOrder(null, true);
+        const second = this.rollOrder(first.who, !first.isDealer);
+        return [first, second];
     }
 
     loadState() {
@@ -174,6 +225,8 @@ class PS1GoatPastureGame {
                 const d = JSON.parse(raw);
                 if (Array.isArray(d.goats) && d.goats.length > 0) {
                     this.goats = d.goats;
+                    this.fridge = Array.isArray(d.fridge) ? d.fridge.slice(0, MAX_FRIDGE) : [];
+                    this.selectedMeatId = d.selectedMeatId || (this.fridge[0] ? this.fridge[0].id : null);
                     this.penWalls = Array.isArray(d.penWalls) ? new Set(d.penWalls) : this.defaultPenWalls();
                     this.ensureSlots();
                     this.ensurePenState();
@@ -188,6 +241,8 @@ class PS1GoatPastureGame {
             }
         } catch (_) {}
         this.goats = createStarterGoats();
+        this.fridge = [];
+        this.selectedMeatId = null;
         this.penWalls = this.defaultPenWalls();
         this.ensureSlots();
         this.ensurePenState();
@@ -397,6 +452,8 @@ class PS1GoatPastureGame {
         try {
             localStorage.setItem(SAVE_KEY, JSON.stringify({
                 goats: this.goats,
+                fridge: this.fridge,
+                selectedMeatId: this.selectedMeatId,
                 penWalls: Array.from(this.penWalls),
                 selectedId: this.selectedId,
                 parentAId: this.parentAId,
@@ -691,7 +748,7 @@ class PS1GoatPastureGame {
         const g = this.getSelected();
         if (g.dead) return;
         if ((this.inventory.growth_milk || 0) <= 0) {
-            this.showToast('NO GROWTH MILK - BUY IN SHOP');
+            this.showToast('NO GROWTH MILK (DROP FROM DOE BUTCHER)');
             return;
         }
         if (g.growth >= 0.99) {
@@ -725,7 +782,13 @@ class PS1GoatPastureGame {
     }
 
     cycleBreedTonic() {
-        const owned = TONICS.filter(s => s.kind === 'cross' && (this.inventory[s.id] || 0) > 0);
+        const owned = INJECTIONS.filter(s => (this.inventory[s.id] || 0) > 0);
+        if (!owned.length) {
+            this.selectedBreedTonic = null;
+            this.showToast('NO INJECTIONS! TRADE RARE DEALERS IN SHOP');
+            this.audio.playClick();
+            return;
+        }
         const opts = [null, ...owned.map(s => s.id)];
         const idx = opts.indexOf(this.selectedBreedTonic);
         this.selectedBreedTonic = opts[(idx + 1) % opts.length];
@@ -737,6 +800,7 @@ class PS1GoatPastureGame {
         if (g.dead) { this.showToast('GOAT ALREADY PASSED - CLEAR PEN'); return; }
         if (g.locked) { this.showToast('GOAT IS LOCKED! UNLOCK FIRST'); return; }
         if (this.goats.length <= 2) { this.showToast('KEEP AT LEAST 2 GOATS!'); return; }
+        if (this.fridge.length >= MAX_FRIDGE) { this.showToast('FRIDGE FULL (12/12) - SELL MEAT IN SHOP!'); return; }
         const h = Math.round(g.dna.coatHue || 36);
         const s = Math.round((g.dna.coatSat ?? 0.32) * 100);
         const l = Math.round((g.dna.coatLit ?? 0.72) * 100);
@@ -855,11 +919,18 @@ class PS1GoatPastureGame {
     collectButcherReward() {
         const bg = this.butcherGame;
         if (!bg || !bg.done) return;
+        if (this.fridge.length >= MAX_FRIDGE) {
+            this.butcherGame = null;
+            this.showToast('FRIDGE FULL (12/12) - SELL MEAT FIRST!');
+            return;
+        }
         const g = bg.goat;
         const yInfo = bg.yieldInfo;
+        const meat = createMeatCut(g, bg.grade, bg.qualityMult);
         this.butcherGame = null;
 
-        this.coins += yInfo.gold;
+        this.fridge.push(meat);
+        this.selectedMeatId = meat.id;
         if (yInfo.bonusId) {
             this.inventory[yInfo.bonusId] = (this.inventory[yInfo.bonusId] || 0) + 1;
         }
@@ -868,7 +939,7 @@ class PS1GoatPastureGame {
         this.ensureDistinctParents();
         this.audio.playCoin();
         const extra = yInfo.bonusId ? ` & ${yInfo.bonusLabel}` : '';
-        this.showToast(`GRADE ${bg.grade}! +${yInfo.gold}G${extra}`);
+        this.showToast(`FRIDGED ${meat.cutTag} (${meat.grade})${extra}`);
         this.saveState();
     }
 
@@ -967,38 +1038,49 @@ class PS1GoatPastureGame {
     }
 
     sellToOrder(orderIdx) {
-        const g = this.getSelected();
-        if (g.locked) {
-            this.showToast('GOAT IS LOCKED! UNLOCK IN BARN');
-            return;
-        }
-        if (this.goats.length <= 2) {
-            this.showToast('KEEP AT LEAST 2 GOATS TO BREED!');
+        const meat = this.getSelectedMeat();
+        if (!meat) {
+            this.showToast('FRIDGE EMPTY! BUTCHER A GOAT IN BARN');
             return;
         }
         const ord = this.orders[orderIdx];
-        const baseVal = getGoatValue(g);
-        const matched = ord.match(g);
-        const earned = matched ? Math.round(baseVal * (1 + ord.bonus)) : baseVal;
+        const matched = ord.match(meat);
 
+        if (ord.isDealer) {
+            // RARE DEALER: Demands matching MEAT + GOLD in exchange for a special Mutation Injection!
+            if (!matched) {
+                this.showToast(`DEALER WANTS: ${ord.req}`);
+                return;
+            }
+            if (this.coins < ord.goldCost) {
+                this.showToast(`NEED ${ord.goldCost}G + MEAT FOR ${ord.rewardShort}!`);
+                return;
+            }
+            this.coins -= ord.goldCost;
+            this.fridge = this.fridge.filter(m => m.id !== meat.id);
+            this.selectedMeatId = this.fridge[0] ? this.fridge[0].id : null;
+            this.inventory[ord.rewardId] = (this.inventory[ord.rewardId] || 0) + 1;
+            this.activeOrderIdx = orderIdx;
+            this.npcHappyTimer = 1.6;
+            const other = this.orders[1 - orderIdx];
+            this.orders[orderIdx] = this.rollOrder(other.who, !other.isDealer);
+            this.audio.playTonic();
+            this.showToast(`TRADED FOR +1 ${ord.rewardShort}!`);
+            this.saveState();
+            return;
+        }
+
+        // REGULAR MEAT BUYER: Pays Gold for butchered meat from the Fridge!
+        const earned = matched ? Math.round(meat.value * (1 + ord.bonus)) : meat.value;
         this.coins += earned;
-        this.goats = this.goats.filter(x => x.id !== g.id);
-        this.selectedId = this.goats[0].id;
-        this.ensureDistinctParents();
+        this.fridge = this.fridge.filter(m => m.id !== meat.id);
+        this.selectedMeatId = this.fridge[0] ? this.fridge[0].id : null;
         this.activeOrderIdx = orderIdx;
         this.npcHappyTimer = 1.4;
-        this.orders[orderIdx] = this.rollOrder(this.orders[1 - orderIdx].who);
+        const other = this.orders[1 - orderIdx];
+        this.orders[orderIdx] = this.rollOrder(other.who, !other.isDealer);
         this.audio.playCoin();
-        this.showToast(matched ? `${ord.who} LOVED IT! +${earned}G` : `SOLD FOR +${earned}G`);
-        this.saveState();
-    }
-
-    buyTonic(tonic) {
-        if (this.coins < tonic.price) { this.showToast('NOT ENOUGH GOLD!'); return; }
-        this.coins -= tonic.price;
-        this.inventory[tonic.id] = (this.inventory[tonic.id] || 0) + 1;
-        this.audio.playCoin();
-        this.showToast(`BOUGHT ${tonic.short}!`);
+        this.showToast(matched ? `${ord.who} LOVED IT! +${earned}G` : `SOLD MEAT FOR +${earned}G`);
         this.saveState();
     }
 
@@ -1011,11 +1093,12 @@ class PS1GoatPastureGame {
         this.penMode = 'inspect';
         this.dnaSubTab = 'genome';
         this.logPage = 0;
-        this.shopPage = 0;
         this.discovered = new Set();
 
         this.penWalls = this.defaultPenWalls();
         this.goats = createStarterGoats();
+        this.fridge = [];
+        this.selectedMeatId = null;
         this.ensureSlots();
         this.ensurePenState();
         this.selectedId = this.goats[0].id;
@@ -1027,7 +1110,7 @@ class PS1GoatPastureGame {
         this.coins = 40;
         this.inventory = this.defaultInventory();
         this.selectedBreedTonic = null;
-        this.orders = [this.rollOrder(), this.rollOrder()];
+        this.orders = this.rollStorefrontPair();
         this.activeOrderIdx = 0;
         this.npcHappyTimer = 0;
         this.npcTalkTimer = 2.2;
@@ -1327,10 +1410,15 @@ class PS1GoatPastureGame {
             npcTalk: this.npcTalkTimer
         });
         if (this.tab === 'shop' && activeOrd) {
-            drawPS1Box(ctx, 166, 48, 148, 26, '#1f1914', activeOrd.match(sel) ? '#78d4a2' : '#e6c982');
-            drawPixelText(ctx, activeOrd.who, 240, 52, '#ffd66b', 1, 'center');
-            drawPixelText(ctx, activeOrd.req, 240, 63, activeOrd.match(sel) ? '#78d4a2' : '#efe7d6', 1, 'center');
-            this.addHit(166, 48, 148, 140, () => {
+            const selMeat = this.getSelectedMeat();
+            const isMatch = activeOrd.match(selMeat);
+            const borderCol = activeOrd.isDealer ? (activeOrd.color || '#c98aff') : (isMatch ? '#78d4a2' : '#e6c982');
+            drawPS1Box(ctx, 162, 46, 152, 30, activeOrd.isDealer ? '#261830' : '#1f1914', borderCol);
+            const titleTxt = activeOrd.isDealer ? `DEALER: ${activeOrd.who.slice(0, 11)}` : activeOrd.who;
+            drawPixelText(ctx, titleTxt, 238, 50, activeOrd.isDealer ? borderCol : '#ffd66b', 1, 'center');
+            const subTxt = activeOrd.isDealer ? `OFFERS ${activeOrd.rewardShort}` : activeOrd.req;
+            drawPixelText(ctx, subTxt, 238, 62, isMatch ? '#78d4a2' : '#efe7d6', 1, 'center');
+            this.addHit(162, 46, 152, 140, () => {
                 this.activeOrderIdx = 1 - this.activeOrderIdx;
                 this.npcTalkTimer = 2.4;
                 this.audio.playClick();
@@ -1399,7 +1487,7 @@ class PS1GoatPastureGame {
         const tabs = [
             { id: 'barn', label: 'BARN' },
             { id: 'pen',  label: `PEN ${this.goats.length}` },
-            { id: 'shop', label: 'SHOP' },
+            { id: 'shop', label: `SHOP ${this.fridge.length}` },
             { id: 'dna',  label: 'DNA' }
         ];
         tabs.forEach((t, i) => {
@@ -1516,11 +1604,12 @@ class PS1GoatPastureGame {
             this.showToast('TAP ANY GOAT IN PEN FOR PARENT B');
         });
 
-        // Full-width Tonic Catalyst Selector (Offspring sex is always random 50/50!)
-        const curTonicObj = TONICS.find(s => s.id === this.selectedBreedTonic);
+        // Full-width Mutation Injection Selector (Offspring sex is always random 50/50!)
+        const curTonicObj = INJECTIONS.find(s => s.id === this.selectedBreedTonic);
+        const ownedInjCount = INJECTIONS.reduce((acc, s) => acc + (this.inventory[s.id] || 0), 0);
         const tonicLabel = curTonicObj
-            ? `TONIC: ${curTonicObj.short} (X${this.inventory[curTonicObj.id] || 0})`
-            : 'TONIC: NONE (TAP TO ADD CATALYST)';
+            ? `INJECT: ${curTonicObj.name} (X${this.inventory[curTonicObj.id] || 0})`
+            : (ownedInjCount > 0 ? `INJECTION: NONE (${ownedInjCount} OWNED)` : 'INJECTION: NONE (RARE DEALERS)');
         drawPS1Button(ctx, 15, 378, 290, 22, tonicLabel, {
             bg: curTonicObj ? '#332440' : '#26201a',
             hi: curTonicObj ? curTonicObj.color : '#6e5e4d',
@@ -1836,68 +1925,118 @@ class PS1GoatPastureGame {
     }
 
     // =========================================================================
-    // STOREFRONT TAB (Multiple Customer Orders + 8 Farmstead Tonics)
+    // STOREFRONT TAB (Meat Buyers, Rare Mutation Dealers & 12-Slot Meat Fridge)
     // =========================================================================
-    renderShopTab(ctx, sel) {
-        drawPixelText(ctx, 'LIVESTOCK ORDERS (TAP TO SELL SELECTED)', 8, 276, '#e6c982');
-        drawPS1Button(ctx, 256, 273, 56, 14, 'NEW', { bg: '#362d24', hi: '#8a7964' });
-        this.addHit(256, 273, 56, 14, () => {
-            this.orders = [this.rollOrder(), this.rollOrder()];
+    renderShopTab(ctx) {
+        const selMeat = this.getSelectedMeat();
+
+        drawPixelText(ctx, 'MEAT STOREFRONT (NO BUYING)', 8, 276, '#e6c982');
+        drawPS1Button(ctx, 252, 273, 60, 14, 'NEXT', { bg: '#362d24', hi: '#8a7964' });
+        this.addHit(252, 273, 60, 14, () => {
+            this.orders = this.rollStorefrontPair();
+            this.npcTalkTimer = 2.4;
             this.audio.playClick();
         });
 
-        const baseVal = getGoatValue(sel);
         this.orders.forEach((ord, idx) => {
             const ox = 8 + idx * 154;
             const oy = 290;
-            const ow = 150, oh = 64;
-            const matched = ord.match(sel);
-            const offer = matched ? Math.round(baseVal * (1 + ord.bonus)) : baseVal;
+            const ow = 150, oh = 68;
+            const matched = ord.match(selMeat);
+            const isSelOrd = this.activeOrderIdx === idx;
 
-            drawPS1Box(ctx, ox, oy, ow, oh, matched ? '#223827' : '#1b1612', this.activeOrderIdx === idx ? '#ffd66b' : (matched ? '#78d4a2' : '#6e5e4d'));
-            drawPixelText(ctx, ord.who, ox + 6, oy + 6, '#ffd66b');
-            drawPixelText(ctx, ord.req, ox + 6, oy + 18, matched ? '#78d4a2' : '#d8ceb4');
-            this.addHit(ox, oy, ow, 32, () => {
-                this.activeOrderIdx = idx;
-                this.npcTalkTimer = 2.4;
-                this.audio.playClick();
-            });
-            drawPS1Button(ctx, ox + 6, oy + 34, ow - 12, 23, matched ? `SELL ${offer}G!` : `SELL ${offer}G`, {
-                bg: matched ? '#2c5434' : '#4f351c',
-                hi: matched ? '#82e09b' : '#e6c982',
-                disabled: this.goats.length <= 2
-            });
-            this.addHit(ox + 6, oy + 34, ow - 12, 23, () => this.sellToOrder(idx));
+            if (ord.isDealer) {
+                // RARE MUTATION DEALER: Demands Meat + Gold in trade for an Injection!
+                const canTrade = !!selMeat && matched && this.coins >= ord.goldCost;
+                drawPS1Box(ctx, ox, oy, ow, oh, canTrade ? '#301d3d' : '#22152b', isSelOrd ? '#ffd66b' : ord.color);
+                drawPixelText(ctx, `RARE:${ord.who.slice(0, 10)}`, ox + 5, oy + 5, ord.color);
+                drawPixelText(ctx, `GET ${ord.rewardShort}`, ox + 5, oy + 16, '#ffd66b');
+                drawPixelText(ctx, ord.req.slice(0, 21), ox + 5, oy + 27, matched ? '#78d4a2' : '#d8ceb4');
+                this.addHit(ox, oy, ow, 38, () => {
+                    this.activeOrderIdx = idx;
+                    this.npcTalkTimer = 2.4;
+                    this.audio.playClick();
+                });
+                drawPS1Button(ctx, ox + 5, oy + 41, ow - 10, 22, canTrade ? `TRADE -${ord.goldCost}G` : `MEAT+${ord.goldCost}G`, {
+                    bg: canTrade ? '#54266e' : '#261a2e',
+                    hi: canTrade ? ord.color : '#594266',
+                    textCol: canTrade ? '#fff7e0' : '#9c8aa8',
+                    disabled: !canTrade
+                });
+                this.addHit(ox + 5, oy + 41, ow - 10, 22, () => this.sellToOrder(idx));
+            } else {
+                // REGULAR MEAT BUYER: Pays Gold for selected Fridge Meat!
+                const offer = selMeat ? (matched ? Math.round(selMeat.value * (1 + ord.bonus)) : selMeat.value) : 0;
+                drawPS1Box(ctx, ox, oy, ow, oh, matched ? '#223827' : '#1b1612', isSelOrd ? '#ffd66b' : (matched ? '#78d4a2' : '#6e5e4d'));
+                drawPixelText(ctx, ord.who, ox + 6, oy + 6, '#ffd66b');
+                drawPixelText(ctx, ord.req, ox + 6, oy + 19, matched ? '#78d4a2' : '#d8ceb4');
+                this.addHit(ox, oy, ow, 38, () => {
+                    this.activeOrderIdx = idx;
+                    this.npcTalkTimer = 2.4;
+                    this.audio.playClick();
+                });
+                drawPS1Button(ctx, ox + 6, oy + 40, ow - 12, 23, selMeat ? (matched ? `SELL ${offer}G!` : `SELL ${offer}G`) : 'NO MEAT', {
+                    bg: matched ? '#2c5434' : '#4f351c',
+                    hi: matched ? '#82e09b' : '#e6c982',
+                    disabled: !selMeat
+                });
+                this.addHit(ox + 6, oy + 40, ow - 12, 23, () => this.sellToOrder(idx));
+            }
         });
 
-        // Farmstead Supplies (2 pages of 4 items)
-        drawPixelText(ctx, 'FARMSTEAD SUPPLIES', 8, 362, '#e6c982');
-        drawPS1Button(ctx, 206, 358, 50, 16, 'PG 1', { active: this.shopPage === 0 });
-        this.addHit(206, 358, 50, 16, () => { this.shopPage = 0; this.audio.playClick(); });
-        drawPS1Button(ctx, 260, 358, 52, 16, 'PG 2', { active: this.shopPage === 1 });
-        this.addHit(260, 358, 52, 16, () => { this.shopPage = 1; this.audio.playClick(); });
+        // 12-SLOT CHILLED MEAT FRIDGE (y: 364..512)
+        drawPixelText(ctx, `MEAT FRIDGE (${this.fridge.length}/${MAX_FRIDGE})`, 8, 365, '#9ee6ff');
+        if (selMeat) {
+            drawPixelText(ctx, `${selMeat.cutTag} [${selMeat.grade}] ${selMeat.value}G`, W - 8, 365, selMeat.color, 1, 'right');
+        } else {
+            drawPixelText(ctx, 'BUTCHER GOATS IN BARN', W - 8, 365, '#7f99a8', 1, 'right');
+        }
 
-        const pageItems = TONICS.slice(this.shopPage * 4, this.shopPage * 4 + 4);
-        pageItems.forEach((s, idx) => {
-            const col = idx % 2;
-            const row = Math.floor(idx / 2);
-            const bx = 8 + col * 154;
-            const by = 378 + row * 66;
-            const bw = 150, bh = 62;
-            const owned = this.inventory[s.id] || 0;
-            const canBuy = this.coins >= s.price;
+        // Metallic chilled refrigerator casing
+        drawPS1Box(ctx, 8, 378, 304, 134, '#131f27', '#6ca4bf', '#0a1116');
+        // Frosted interior steel shelves
+        ctx.fillStyle = '#253b4a';
+        ctx.fillRect(12, 422, 296, 2);
+        ctx.fillRect(12, 464, 296, 2);
 
-            drawPS1Box(ctx, bx, by, bw, bh, canBuy ? '#29221c' : '#1a1613', canBuy ? s.color : '#42382e');
-            drawPixelText(ctx, s.name, bx + 6, by + 6, s.color);
-            drawPixelText(ctx, `X${owned}`, bx + bw - 6, by + 6, '#cfc4a4', 1, 'right');
-            drawPixelText(ctx, s.desc.slice(0, 22), bx + 6, by + 19, '#b5aa95');
-            drawPS1Button(ctx, bx + 6, by + 34, bw - 12, 21, `BUY ${s.price}G`, {
-                bg: canBuy ? '#4a3820' : '#201c18',
-                hi: canBuy ? '#ffd66b' : '#42382e',
-                disabled: !canBuy
-            });
-            this.addHit(bx, by, bw, bh, () => this.buyTonic(s));
-        });
+        const cols = 4, slotW = 70, slotH = 38, gapX = 4, gapY = 4;
+        for (let i = 0; i < MAX_FRIDGE; i++) {
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const fx = 14 + col * (slotW + gapX);
+            const fy = 383 + row * (slotH + gapY);
+            const meat = this.fridge[i];
+
+            if (meat) {
+                const isSel = selMeat && selMeat.id === meat.id;
+                drawPS1Box(ctx, fx, fy, slotW, slotH, isSel ? '#243c4d' : '#182833', isSel ? '#ffd66b' : meat.color);
+
+                // Chunky pixel-art butchered steak cut icon
+                ctx.fillStyle = '#6e1414';
+                ctx.fillRect(fx + 5, fy + 6, 18, 12);
+                ctx.fillStyle = meat.color;
+                ctx.fillRect(fx + 6, fy + 7, 16, 10);
+                // White bone marrow dot + fat marbling
+                ctx.fillStyle = '#f5ecd7';
+                ctx.fillRect(fx + 9, fy + 10, 4, 4);
+                ctx.fillStyle = '#f0b8ae';
+                ctx.fillRect(fx + 15, fy + 9, 5, 2);
+
+                // Grade badge top-right & value
+                const gCol = meat.grade === 'S' ? '#ffd66b' : (meat.grade === 'A' ? '#78d4a2' : '#cfc4a4');
+                drawPixelText(ctx, meat.grade, fx + slotW - 5, fy + 5, gCol, 1, 'right');
+                drawPixelText(ctx, `${meat.value}G`, fx + slotW - 5, fy + 15, '#ffd66b', 1, 'right');
+                drawPixelText(ctx, meat.name.slice(0, 8), fx + 5, fy + 26, '#e6f4ff');
+
+                this.addHit(fx, fy, slotW, slotH, () => {
+                    this.selectedMeatId = meat.id;
+                    this.audio.playClick();
+                });
+            } else {
+                drawPS1Box(ctx, fx, fy, slotW, slotH, '#0e171e', '#223644');
+                drawPixelText(ctx, 'EMPTY', fx + slotW / 2, fy + 15, '#2f4959', 1, 'center');
+            }
+        }
     }
 
     renderDnaTab(ctx, sel) {
@@ -2233,12 +2372,12 @@ class PS1GoatPastureGame {
                 drawPixelText(ctx, 'FINISH DRESSING THE CARCASS!', W / 2, 404, '#e6c982', 1, 'center');
             }
         } else {
-            drawPS1Box(ctx, 28, 366, 264, 34, '#1b1612', '#ffd66b');
-            drawPixelText(ctx, `MEAT & HIDE: +${bg.yieldInfo.gold}G`, W / 2, 372, '#ffd66b', 1, 'center');
+            drawPS1Box(ctx, 28, 366, 264, 34, '#1b1612', '#9ee6ff');
+            drawPixelText(ctx, `MEAT CUT VAL: ${bg.yieldInfo.gold}G (GRADE ${bg.grade})`, W / 2, 372, '#ffd66b', 1, 'center');
             drawPixelText(ctx, `BONUS: ${bg.yieldInfo.bonusLabel}`, W / 2, 386, '#78d4a2', 1, 'center');
 
-            drawPS1Button(ctx, 64, 406, 192, 28, `COLLECT +${bg.yieldInfo.gold}G`, { bg: '#2c5434', hi: '#82e09b', textCol: '#fff7e0' });
-            this.addHit(64, 406, 192, 28, () => this.collectButcherReward());
+            drawPS1Button(ctx, 56, 406, 208, 28, `STORE IN FRIDGE (${this.fridge.length + 1}/${MAX_FRIDGE})`, { bg: '#1e4254', hi: '#9ee6ff', textCol: '#e6f7ff' });
+            this.addHit(56, 406, 208, 28, () => this.collectButcherReward());
         }
     }
 
