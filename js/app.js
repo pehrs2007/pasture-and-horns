@@ -1,7 +1,7 @@
 // PASTURE & HORNS — Unified PS1 Canvas Pasture, Wooden Goat Pen, Adjacency & Barn Storefront
 import {
     createStarterGoats, breedGoats, getTier, getWeirdnessScore,
-    getGoatValue, GOAT_TYPES, TONICS,
+    getGoatValue, getButcherYield, GOAT_TYPES, GENDERS, TONICS,
     COAT_TYPES, HORN_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
 } from './genetics.js';
 import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js';
@@ -90,7 +90,7 @@ class PS1GoatPastureGame {
         this.penMode = 'inspect';  // 'inspect' | 'care' | 'pickA' | 'pickB' | 'move'
         this.dnaSubTab = 'genome'; // 'genome' | 'log'
         this.logPage = 0;
-        this.moveSourceSlot = -1;
+        this.moveSourceId = null;
         this.shopPage = 0;
         this.discovered = new Set();
 
@@ -101,6 +101,7 @@ class PS1GoatPastureGame {
         this.coins = 40;
         this.inventory = this.defaultInventory();
         this.selectedBreedTonic = null;
+        this.genderModifier = null; // null ('AUTO') | 'buck' | 'doe'
         this.orders = [this.rollOrder(), this.rollOrder()];
         this.activeOrderIdx = 0;
         this.npcHappyTimer = 0;
@@ -108,6 +109,7 @@ class PS1GoatPastureGame {
 
         this.pendingKids = null;
         this.confirmRestart = false;
+        this.confirmButcher = false;
         this.hitboxes = [];
 
         this.rotY = 0.65;
@@ -158,6 +160,7 @@ class PS1GoatPastureGame {
                 if (Array.isArray(d.goats) && d.goats.length > 0) {
                     this.goats = d.goats;
                     this.ensureSlots();
+                    this.ensurePenState();
                     this.selectedId = d.selectedId || this.goats[0].id;
                     this.parentAId = d.parentAId || this.goats[0].id;
                     this.parentBId = d.parentBId || (this.goats[1] ? this.goats[1].id : this.goats[0].id);
@@ -170,6 +173,7 @@ class PS1GoatPastureGame {
         } catch (_) {}
         this.goats = createStarterGoats();
         this.ensureSlots();
+        this.ensurePenState();
         this.selectedId = this.goats[0].id;
         this.parentAId = this.goats[0].id;
         this.parentBId = this.goats[1].id;
@@ -179,7 +183,9 @@ class PS1GoatPastureGame {
         if (this.goats.length < 2) return;
         if (!this.goats.some(g => g.id === this.parentAId)) this.parentAId = this.goats[0].id;
         if (!this.goats.some(g => g.id === this.parentBId) || this.parentBId === this.parentAId) {
-            const other = this.goats.find(g => g.id !== this.parentAId);
+            const pA = this.getGoat(this.parentAId);
+            const oppGender = this.goats.find(g => g.id !== this.parentAId && g.dna.gender !== pA.dna.gender);
+            const other = oppGender || this.goats.find(g => g.id !== this.parentAId);
             if (other) this.parentBId = other.id;
         }
     }
@@ -196,35 +202,36 @@ class PS1GoatPastureGame {
         }
     }
 
-    findFreeSlot(nearSlot = -1) {
-        const used = new Set(this.goats.map(g => g.slot));
-        if (nearSlot >= 0) {
-            for (const s of this.getAdjacentSlots(nearSlot)) {
-                if (!used.has(s)) return s;
+    ensurePenState() {
+        this.goats.forEach((g, idx) => {
+            if (!g.dna.gender) g.dna.gender = idx % 2 === 0 ? 'buck' : 'doe';
+            if (typeof g.penX !== 'number' || typeof g.penY !== 'number') {
+                const col = idx % 4;
+                const row = Math.floor(idx / 4);
+                g.penX = 56 + col * 66 + (Math.random() - 0.5) * 18;
+                g.penY = 346 + row * 56 + (Math.random() - 0.5) * 14;
             }
-        }
+            if (typeof g.targetX !== 'number' || typeof g.targetY !== 'number') {
+                g.targetX = g.penX;
+                g.targetY = g.penY;
+            }
+            if (typeof g.penRotY !== 'number') g.penRotY = (Math.random() - 0.5) * Math.PI * 2;
+            if (typeof g.penPause !== 'number') g.penPause = 0.4 + Math.random() * 2.0;
+            if (typeof g.walkPhase !== 'number') g.walkPhase = Math.random() * Math.PI * 2;
+        });
+    }
+
+    findFreeSlot() {
+        const used = new Set(this.goats.map(g => g.slot));
         for (let s = 0; s < MAX_PEN; s++) if (!used.has(s)) return s;
         return -1;
     }
 
-    getGoatAtSlot(slot) {
-        return this.goats.find(g => g.slot === slot) || null;
-    }
-
-    getAdjacentSlots(slot) {
-        const c = slot % COLS, r = Math.floor(slot / COLS);
-        const res = [];
-        if (c > 0) res.push(slot - 1);
-        if (c < COLS - 1) res.push(slot + 1);
-        if (r > 0) res.push(slot - COLS);
-        if (r < ROWS - 1) res.push(slot + COLS);
-        return res;
-    }
-
     getAdjacencyBonuses(goat) {
-        const neighbors = this.getAdjacentSlots(goat.slot)
-            .map(s => this.getGoatAtSlot(s))
-            .filter(n => n && !n.dead);
+        const neighbors = this.goats.filter(n =>
+            n.id !== goat.id && !n.dead &&
+            Math.hypot((n.penX ?? 160) - (goat.penX ?? 160), (n.penY ?? 400) - (goat.penY ?? 400)) < 88
+        );
         return {
             growthBoost: neighbors.some(n => n.dna.goatType === 'shepherd'),
             calmsBilly: neighbors.some(n => n.dna.goatType === 'clover'),
@@ -277,7 +284,7 @@ class PS1GoatPastureGame {
             downX = lastX = pt.x;
             downY = lastY = pt.y;
             this.canvas.setPointerCapture(e.pointerId);
-            if (!this.pendingKids && !this.confirmRestart && pt.y >= 22 && pt.y <= 246) {
+            if (!this.pendingKids && !this.confirmRestart && !this.confirmButcher && pt.y >= 22 && pt.y <= 246) {
                 draggingStage = true;
                 this.autoSpin = false;
             }
@@ -299,7 +306,7 @@ class PS1GoatPastureGame {
                 for (let i = this.hitboxes.length - 1; i >= 0; i--) {
                     const hb = this.hitboxes[i];
                     if (pt.x >= hb.x && pt.x <= hb.x + hb.w && pt.y >= hb.y && pt.y <= hb.y + hb.h) {
-                        hb.fn();
+                        hb.fn(pt);
                         break;
                     }
                 }
@@ -399,9 +406,46 @@ class PS1GoatPastureGame {
         this.audio.playClick();
     }
 
+    cycleGenderModifier() {
+        const opts = [null, 'buck', 'doe'];
+        const idx = opts.indexOf(this.genderModifier);
+        this.genderModifier = opts[(idx + 1) % opts.length];
+        this.audio.playClick();
+        const lbl = this.genderModifier ? GENDERS[this.genderModifier].label : 'AUTO (50/50)';
+        this.showToast(`KID GENDER MODIFIER: ${lbl}`);
+    }
+
+    openButcherConfirm() {
+        const g = this.getSelected();
+        if (g.dead) { this.showToast('GOAT ALREADY PASSED - CLEAR PEN'); return; }
+        if (g.locked) { this.showToast('GOAT IS LOCKED! UNLOCK FIRST'); return; }
+        if (this.goats.length <= 2) { this.showToast('KEEP AT LEAST 2 GOATS!'); return; }
+        this.confirmButcher = true;
+        this.audio.playClick();
+    }
+
+    butcherSelected() {
+        const g = this.getSelected();
+        this.confirmButcher = false;
+        if (g.dead || g.locked || this.goats.length <= 2) return;
+
+        const yieldInfo = getButcherYield(g);
+        this.coins += yieldInfo.gold;
+        if (yieldInfo.bonusId) {
+            this.inventory[yieldInfo.bonusId] = (this.inventory[yieldInfo.bonusId] || 0) + 1;
+        }
+        this.goats = this.goats.filter(x => x.id !== g.id);
+        this.selectedId = this.goats[0].id;
+        this.ensureDistinctParents();
+        this.audio.playButcher();
+        const extra = yieldInfo.bonusId ? ` & ${yieldInfo.bonusLabel}` : '';
+        this.showToast(`BUTCHERED! +${yieldInfo.gold}G${extra}`);
+        this.saveState();
+    }
+
     startBreed() {
         if (this.goats.length >= MAX_PEN) {
-            this.showToast('PEN FULL (12/12) - SELL IN SHOP');
+            this.showToast('PEN FULL (12/12) - SELL OR BUTCHER');
             return;
         }
         const gA = this.getGoat(this.parentAId);
@@ -419,9 +463,9 @@ class PS1GoatPastureGame {
         }
 
         this.pendingKids = [
-            breedGoats(gA, gB, tonic),
-            breedGoats(gA, gB, tonic),
-            breedGoats(gA, gB, tonic)
+            breedGoats(gA, gB, tonic, this.genderModifier),
+            breedGoats(gA, gB, tonic, this.genderModifier),
+            breedGoats(gA, gB, tonic, this.genderModifier)
         ];
         this.audio.playBreed(this.pendingKids[0].gen);
         this.saveState();
@@ -457,6 +501,13 @@ class PS1GoatPastureGame {
         if (slot < 0) { this.showToast('PEN FULL!'); return; }
         child.slot = slot;
         child.growth = 0.08;
+        child.penX = 70 + Math.random() * 180;
+        child.penY = 350 + Math.random() * 120;
+        child.targetX = child.penX;
+        child.targetY = child.penY;
+        child.penRotY = (Math.random() - 0.5) * Math.PI * 2;
+        child.penPause = 0.5;
+        child.walkPhase = 0;
         this.goats.push(child);
         this.selectedId = child.id;
         this.pendingKids = null;
@@ -513,12 +564,13 @@ class PS1GoatPastureGame {
         this.penMode = 'inspect';
         this.dnaSubTab = 'genome';
         this.logPage = 0;
-        this.moveSourceSlot = -1;
+        this.moveSourceId = null;
         this.shopPage = 0;
         this.discovered = new Set();
 
         this.goats = createStarterGoats();
         this.ensureSlots();
+        this.ensurePenState();
         this.selectedId = this.goats[0].id;
         this.parentAId = this.goats[0].id;
         this.parentBId = this.goats[1] ? this.goats[1].id : this.goats[0].id;
@@ -528,6 +580,7 @@ class PS1GoatPastureGame {
         this.coins = 40;
         this.inventory = this.defaultInventory();
         this.selectedBreedTonic = null;
+        this.genderModifier = null;
         this.orders = [this.rollOrder(), this.rollOrder()];
         this.activeOrderIdx = 0;
         this.npcHappyTimer = 0;
@@ -535,6 +588,7 @@ class PS1GoatPastureGame {
 
         this.pendingKids = null;
         this.confirmRestart = false;
+        this.confirmButcher = false;
         this.rotY = 0.65;
         this.tiltX = 0.20;
         this.autoSpin = true;
@@ -588,29 +642,81 @@ class PS1GoatPastureGame {
                 g.health = Math.min(100, (g.health ?? 100) + 1.5 * dt);
             }
 
-            // 4. Growth (requires fullness >= 14, boosted +60% by adjacent Shepherd!)
+            // 4. Growth (requires fullness >= 14, boosted +60% by nearby Shepherd & +18% for Does!)
             if (g.growth < 1.0 && g.fullness >= 14 && !bloated) {
                 const dur = g.growDuration || 16;
-                const mult = adj.growthBoost ? 1.6 : 1.0;
+                const mult = (adj.growthBoost ? 1.6 : 1.0) * (g.dna.gender === 'doe' ? 1.18 : 1.0);
                 g.growth = Math.min(1.0, g.growth + (dt / dur) * mult);
             }
 
-            // 5. Ram Adjacency Bonus: occasionally hops fence to sire a free kid in an adjacent empty stall!
+            // 5. Ram Adjacency Bonus: occasionally sires a free kid when walking near an adult mate!
             if (g.dna.goatType === 'ram' && g.growth >= 0.99 && this.goats.length < MAX_PEN) {
                 g.breedTimer = (g.breedTimer || 0) + dt;
                 if (g.breedTimer > 28) {
                     g.breedTimer = 0;
                     const mate = adj.neighbors.find(n => n.growth >= 0.99);
-                    const freeSlot = this.findFreeSlot(g.slot);
+                    const freeSlot = this.findFreeSlot();
                     if (mate && freeSlot >= 0) {
-                        const child = breedGoats(g, mate, null);
+                        const child = breedGoats(g, mate, null, this.genderModifier);
                         child.slot = freeSlot;
+                        child.penX = Math.max(38, Math.min(282, (g.penX + mate.penX) * 0.5 + (Math.random() - 0.5) * 24));
+                        child.penY = Math.max(338, Math.min(480, (g.penY + mate.penY) * 0.5 + (Math.random() - 0.5) * 18));
+                        child.targetX = child.penX;
+                        child.targetY = child.penY;
+                        child.penRotY = Math.random() * Math.PI * 2;
+                        child.penPause = 0.8;
+                        child.walkPhase = 0;
                         this.goats.push(child);
                         this.audio.playBreed(child.gen);
-                        this.showToast(`FENCE HOP! ${child.name} BORN!`);
+                        this.showToast(`PASTURE ROMANCE! ${child.name} BORN!`);
                         this.registerDiscoveries(child, false);
                         this.saveState();
                     }
+                }
+            }
+
+            // 6. Walking together in the shared wooden pen!
+            const dx = (g.targetX ?? g.penX) - g.penX;
+            const dy = (g.targetY ?? g.penY) - g.penY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 4) {
+                const spd = g.dna.silhouette === 'pygmy' ? 24 : (g.dna.goatType === 'mountain' ? 16 : 20);
+                const step = Math.min(dist, spd * dt);
+                g.penX += (dx / dist) * step;
+                g.penY += (dy / dist) * step;
+                // Smoothly turn goat's 3D snout toward its walking direction
+                const desiredRot = Math.atan2(dx, dy);
+                let diff = ((desiredRot - (g.penRotY || 0) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+                g.penRotY = (g.penRotY || 0) + diff * Math.min(1, dt * 6);
+                g.walkPhase = (g.walkPhase || 0) + dt * 7.5;
+                g._walking = true;
+            } else {
+                g._walking = false;
+                g.penPause = (g.penPause ?? 1.5) - dt;
+                if (g.penPause <= 0) {
+                    g.targetX = 36 + Math.random() * 248;
+                    g.targetY = 338 + Math.random() * 142;
+                    g.penPause = 1.2 + Math.random() * 2.8;
+                }
+            }
+        }
+
+        // Gentle herd separation so walking goats mingle without overlapping on the exact same pixel
+        for (let i = 0; i < this.goats.length; i++) {
+            const a = this.goats[i];
+            if (a.dead) continue;
+            for (let j = i + 1; j < this.goats.length; j++) {
+                const b = this.goats[j];
+                if (b.dead) continue;
+                const sx = a.penX - b.penX;
+                const sy = a.penY - b.penY;
+                const d = Math.hypot(sx, sy) || 0.01;
+                if (d < 28) {
+                    const push = (28 - d) * 0.65 * dt;
+                    a.penX = Math.max(32, Math.min(288, a.penX + (sx / d) * push));
+                    a.penY = Math.max(334, Math.min(484, a.penY + (sy / d) * push));
+                    b.penX = Math.max(32, Math.min(288, b.penX - (sx / d) * push));
+                    b.penY = Math.max(334, Math.min(484, b.penY - (sy / d) * push));
                 }
             }
         }
@@ -687,11 +793,12 @@ class PS1GoatPastureGame {
             }
         }
 
-        // Goat Nameplate & Archetype Badge
+        // Goat Nameplate, Gender & Archetype Badge
         const tier = getTier(sel.gen);
         const gtype = GOAT_TYPES[sel.dna.goatType] || GOAT_TYPES.dairy;
-        drawPixelText(ctx, sel.dead ? `${sel.name} (GONE)` : sel.name, 8, 27, sel.dead ? '#e86a6a' : '#fff7e0');
-        drawPixelText(ctx, `${gtype.label} - ${sel.latin}`, 8, 37, gtype.color);
+        const gsex = GENDERS[sel.dna.gender] || GENDERS.doe;
+        drawPixelText(ctx, sel.dead ? `${sel.name} (GONE)` : `${sel.name} (${gsex.short})`, 8, 27, sel.dead ? '#e86a6a' : '#fff7e0');
+        drawPixelText(ctx, `${gsex.label} ${gtype.label} - ${sel.latin}`, 8, 37, gsex.color);
         drawPixelText(ctx, `GEN ${sel.gen} ${tier.name}`, W - 8, 27, tier.color, 1, 'right');
         drawPixelText(ctx, `VAL ${getGoatValue(sel)}G`, W - 8, 37, '#ffd66b', 1, 'right');
 
@@ -742,7 +849,7 @@ class PS1GoatPastureGame {
                 this.tab = t.id;
                 if (t.id === 'pen') this.penMode = 'inspect';
                 if (t.id === 'shop') this.npcTalkTimer = 2.4;
-                this.moveSourceSlot = -1;
+                this.moveSourceId = null;
                 this.audio.playClick();
             });
         });
@@ -755,8 +862,9 @@ class PS1GoatPastureGame {
         else if (this.tab === 'shop') this.renderShopTab(ctx, sel);
         else if (this.tab === 'dna') this.renderDnaTab(ctx, sel);
 
-        // 5. KIDS & RESTART MODALS
+        // 5. KIDS, BUTCHER & RESTART MODALS
         if (this.pendingKids) this.renderKidsModal(ctx);
+        if (this.confirmButcher) this.renderButcherModal(ctx);
         if (this.confirmRestart) this.renderRestartModal(ctx);
 
         // 6. TOAST
@@ -770,40 +878,46 @@ class PS1GoatPastureGame {
     }
 
     renderBarnTab(ctx, sel) {
-        // Row 1: Care Buttons (y: 278..304)
+        // Row 1: Care & Butcher Buttons (y: 278..304)
         if (sel.dead) {
-            drawPS1Button(ctx, 8, 278, W - 16, 26, 'CLEAR EMPTY PEN STALL', { bg: '#5c2424', hi: '#e86a6a' });
+            drawPS1Button(ctx, 8, 278, W - 16, 26, 'CLEAR PASSED GOAT', { bg: '#5c2424', hi: '#e86a6a' });
             this.addHit(8, 278, W - 16, 26, () => this.clearDeadGoat());
         } else {
-            drawPS1Button(ctx, 8, 278, 72, 26, 'FEED HAY', { bg: '#3e4722', hi: '#c9d96e' });
-            this.addHit(8, 278, 72, 26, () => this.feedHaySelected());
+            drawPS1Button(ctx, 8, 278, 52, 26, 'HAY', { bg: '#3e4722', hi: '#c9d96e' });
+            this.addHit(8, 278, 52, 26, () => this.feedHaySelected());
 
             if (sel.dna.goatType === 'billy') {
                 const cans = this.inventory.tin_cans || 0;
-                drawPS1Button(ctx, 84, 278, 76, 26, `CANS X${cans}`, { bg: '#4f2929', hi: '#e88b6a', disabled: cans <= 0 });
-                this.addHit(84, 278, 76, 26, () => this.feedTreatsSelected());
+                drawPS1Button(ctx, 63, 278, 62, 26, `CANS X${cans}`, { bg: '#4f2929', hi: '#e88b6a', disabled: cans <= 0 });
+                this.addHit(63, 278, 62, 26, () => this.feedTreatsSelected());
             } else {
                 const adj = this.getAdjacencyBonuses(sel);
-                const bonusTxt = adj.growthBoost ? '+SPD' : (adj.calmsBilly ? 'CLOVER' : 'NO ADJ');
-                drawPS1Box(ctx, 84, 278, 76, 26, '#1b1612', adj.growthBoost ? '#78d4a2' : '#42382e');
-                drawPixelText(ctx, bonusTxt, 122, 288, adj.growthBoost ? '#78d4a2' : '#857b6a', 1, 'center');
+                const bonusTxt = adj.growthBoost ? '+SPD' : (adj.calmsBilly ? 'CLOVER' : 'HERD');
+                drawPS1Box(ctx, 63, 278, 62, 26, '#1b1612', adj.growthBoost ? '#78d4a2' : '#42382e');
+                drawPixelText(ctx, bonusTxt, 94, 288, adj.growthBoost ? '#78d4a2' : '#857b6a', 1, 'center');
             }
 
             const milkCount = this.inventory.growth_milk || 0;
-            drawPS1Button(ctx, 164, 278, 86, 26, `MILK X${milkCount}`, {
+            drawPS1Button(ctx, 128, 278, 62, 26, `MILK X${milkCount}`, {
                 bg: '#24402d', hi: '#78d4a2', disabled: milkCount <= 0 || sel.growth >= 0.99
             });
-            this.addHit(164, 278, 86, 26, () => this.useGrowthMilk());
+            this.addHit(128, 278, 62, 26, () => this.useGrowthMilk());
 
-            drawPS1Button(ctx, 254, 278, 58, 26, sel.locked ? '*LOCK' : 'LOCK', {
+            drawPS1Button(ctx, 193, 278, 62, 26, 'BUTCHER', {
+                bg: '#592020', hi: '#e86a6a', textCol: '#ffd8d8',
+                disabled: !!sel.locked || this.goats.length <= 2
+            });
+            this.addHit(193, 278, 62, 26, () => this.openButcherConfirm());
+
+            drawPS1Button(ctx, 258, 278, 54, 26, sel.locked ? '*LOCK' : 'LOCK', {
                 bg: sel.locked ? '#5c491e' : '#2b241d',
                 hi: sel.locked ? '#ffd66b' : '#6e5e4d',
                 textCol: sel.locked ? '#ffd66b' : '#bfb49d'
             });
-            this.addHit(254, 278, 58, 26, () => {
+            this.addHit(258, 278, 54, 26, () => {
                 sel.locked = !sel.locked;
                 this.audio.playClick();
-                this.showToast(sel.locked ? 'LOCKED (PROTECTED FROM SALE)' : 'UNLOCKED');
+                this.showToast(sel.locked ? 'LOCKED (SAFE FROM SALE/BUTCHER)' : 'UNLOCKED');
                 this.saveState();
             });
         }
@@ -814,9 +928,11 @@ class PS1GoatPastureGame {
 
         const gA = this.getGoat(this.parentAId);
         const gB = this.getGoat(this.parentBId);
+        const sA = GENDERS[gA.dna.gender] || GENDERS.doe;
+        const sB = GENDERS[gB.dna.gender] || GENDERS.doe;
 
         drawPS1Box(ctx, 15, 330, 136, 40, '#26211a', '#82bf75');
-        drawPixelText(ctx, `A: ${gA.name.slice(0, 14)}`, 21, 336, '#a8e09b');
+        drawPixelText(ctx, `A:${gA.name.slice(0, 11)}(${sA.short})`, 21, 336, '#a8e09b');
         drawPixelText(ctx, gA.dead ? 'GONE' : (gA.growth >= 0.99 ? `GEN ${gA.gen} READY` : `KID ${Math.floor(gA.growth * 100)}%`), 21, 348, gA.growth >= 0.99 && !gA.dead ? '#d8ceb4' : '#ff94b2');
         drawPixelText(ctx, '[PICK IN PEN]', 21, 359, '#82bf75');
         this.addHit(15, 330, 136, 40, () => {
@@ -829,7 +945,7 @@ class PS1GoatPastureGame {
         drawPixelText(ctx, 'X', 160, 346, '#e6c982', 1, 'center');
 
         drawPS1Box(ctx, 169, 330, 136, 40, '#26211a', '#cf7ea8');
-        drawPixelText(ctx, `B: ${gB.name.slice(0, 14)}`, 175, 336, '#f2a2cc');
+        drawPixelText(ctx, `B:${gB.name.slice(0, 11)}(${sB.short})`, 175, 336, '#f2a2cc');
         drawPixelText(ctx, gB.dead ? 'GONE' : (gB.growth >= 0.99 ? `GEN ${gB.gen} READY` : `KID ${Math.floor(gB.growth * 100)}%`), 175, 348, gB.growth >= 0.99 && !gB.dead ? '#d8ceb4' : '#ff94b2');
         drawPixelText(ctx, '[PICK IN PEN]', 175, 359, '#cf7ea8');
         this.addHit(169, 330, 136, 40, () => {
@@ -839,21 +955,31 @@ class PS1GoatPastureGame {
             this.showToast('TAP ANY GOAT IN PEN FOR PARENT B');
         });
 
-        // Tonic Catalyst Selector
+        // Tonic Catalyst Selector + Gender Modifier Toggle!
         const curTonicObj = TONICS.find(s => s.id === this.selectedBreedTonic);
         const tonicLabel = curTonicObj
             ? `TONIC: ${curTonicObj.short} (X${this.inventory[curTonicObj.id] || 0})`
-            : 'TONIC: NONE (TAP TO ADD CATALYST)';
-        drawPS1Button(ctx, 15, 378, 290, 22, tonicLabel, {
+            : 'TONIC: NONE';
+        drawPS1Button(ctx, 15, 378, 184, 22, tonicLabel, {
             bg: curTonicObj ? '#332440' : '#26201a',
             hi: curTonicObj ? curTonicObj.color : '#6e5e4d',
             textCol: curTonicObj ? curTonicObj.color : '#bfb49d'
         });
-        this.addHit(15, 378, 290, 22, () => this.cycleBreedTonic());
+        this.addHit(15, 378, 184, 22, () => this.cycleBreedTonic());
+
+        const gMod = this.genderModifier ? GENDERS[this.genderModifier] : null;
+        const gModLbl = gMod ? `SEX: ${gMod.label}` : 'SEX: AUTO';
+        drawPS1Button(ctx, 203, 378, 102, 22, gModLbl, {
+            bg: gMod ? '#222b38' : '#26201a',
+            hi: gMod ? gMod.color : '#6e5e4d',
+            textCol: gMod ? gMod.color : '#d8ceb4'
+        });
+        this.addHit(203, 378, 102, 22, () => this.cycleGenderModifier());
 
         const gTypeInfo = GOAT_TYPES[sel.dna.goatType] || GOAT_TYPES.dairy;
-        drawPixelText(ctx, gTypeInfo.bonus, 160, 408, gTypeInfo.color, 1, 'center');
-        drawPixelText(ctx, `STAMINA:${Math.round((sel.dna.stamina ?? 0.45) * 100)}%  MAX HAY:${sel.dna.bloatLimit || 92}%`, 160, 421, '#a79e8c', 1, 'center');
+        const gSexInfo = GENDERS[sel.dna.gender] || GENDERS.doe;
+        drawPixelText(ctx, `${gSexInfo.label}: ${gSexInfo.bonus}`, 160, 408, gSexInfo.color, 1, 'center');
+        drawPixelText(ctx, `${gTypeInfo.label} - STAMINA:${Math.round((sel.dna.stamina ?? 0.45) * 100)}% MAX HAY:${sel.dna.bloatLimit || 92}%`, 160, 421, '#a79e8c', 1, 'center');
 
         // Big BREED GOATS Button (y: 444..480)
         const canBreed = gA.id !== gB.id && !gA.dead && !gB.dead && gA.growth >= 0.99 && gB.growth >= 0.99 && this.goats.length < MAX_PEN;
@@ -862,12 +988,12 @@ class PS1GoatPastureGame {
         });
         this.addHit(8, 444, W - 16, 36, () => this.startBreed());
 
-        drawPixelText(ctx, 'MOVE GOATS IN THE PEN FOR ADJACENCY BONUSES!', 160, 492, '#998e7a', 1, 'center');
+        drawPixelText(ctx, 'GOATS WALK TOGETHER IN THE PEN FOR BONUSES!', 160, 492, '#998e7a', 1, 'center');
         drawPixelText(ctx, 'CLOVER FEEDS BILLIES - SHEPHERD SPEEDS GROWTH', 160, 504, '#7d7464', 1, 'center');
     }
 
     // =========================================================================
-    // ACTUAL PS1 WOODEN-FENCED GOAT PEN (with Parent Picking & Move/Adjacency!)
+    // SHARED PS1 WOODEN-FENCED GOAT PEN (Goats Walk Together Freely!)
     // =========================================================================
     renderPenTab(ctx) {
         // Mode buttons along top of pen (y: 274..294)
@@ -876,7 +1002,7 @@ class PS1GoatPastureGame {
             { id: 'care',    label: 'CARE',  col: '#78d4a2' },
             { id: 'pickA',   label: 'A',     col: '#82bf75' },
             { id: 'pickB',   label: 'B',     col: '#cf7ea8' },
-            { id: 'move',    label: 'MOVE',  col: '#ffd66b' }
+            { id: 'move',    label: 'HERD',  col: '#ffd66b' }
         ];
         modes.forEach((m, i) => {
             const mx = 8 + i * 61;
@@ -887,30 +1013,73 @@ class PS1GoatPastureGame {
             });
             this.addHit(mx, 274, 59, 20, () => {
                 this.penMode = m.id;
-                this.moveSourceSlot = -1;
+                this.moveSourceId = null;
                 this.audio.playClick();
-                if (m.id === 'care') this.showToast('TAP GOATS TO QUICK FEED HAY/CANS!');
+                if (m.id === 'care') this.showToast('TAP WALKING GOATS TO FEED HAY/CANS!');
+                if (m.id === 'move') this.showToast('TAP A GOAT THEN TAP WHERE TO WALK!');
             });
         });
 
-        // Grassy Goat Pen Pasture Backing (y: 298..514)
-        ctx.fillStyle = '#294020';
+        // 1. Lush Shared Grassy Pasture Pen (y: 298..514)
+        ctx.fillStyle = '#2d4a22';
         ctx.fillRect(10, 298, W - 20, 214);
-        // Subtle mowed pasture stripes & dirt border
         for (let s = 0; s < 6; s++) {
-            ctx.fillStyle = s % 2 === 0 ? '#2f4a24' : '#263c1e';
-            ctx.fillRect(12, 300 + s * 35, W - 24, 35);
+            ctx.fillStyle = s % 2 === 0 ? '#355728' : '#2c4721';
+            ctx.fillRect(12, 302 + s * 34, W - 24, 34);
+        }
+        // Subtle dirt grazing patch near center
+        ctx.fillStyle = '#4a3c29';
+        ctx.beginPath();
+        ctx.ellipse(160, 408, 44, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#3f5e2e';
+        ctx.beginPath();
+        ctx.ellipse(160, 408, 36, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pixel grass tufts & tiny pasture wildflowers
+        for (let i = 0; i < 22; i++) {
+            const gx = 20 + ((i * 53 + 13) % (W - 44));
+            const gy = 314 + ((i * 37 + 19) % 176);
+            ctx.fillStyle = '#4f7d3a';
+            ctx.fillRect(gx, gy, 2, 3);
+            if (i % 4 === 0) {
+                ctx.fillStyle = '#fff0a8';
+                ctx.fillRect(gx + 1, gy - 1, 2, 2);
+            }
         }
 
-        // Top Wooden Fence Rail of the Pen
+        // Cute Barn Props inside the shared pen: Wooden Water Trough (top-left) & Golden Hay Bale (top-right)
+        // Water trough
+        ctx.fillStyle = '#5c3c23';
+        ctx.fillRect(22, 312, 34, 12);
+        ctx.fillStyle = '#4ca4c4';
+        ctx.fillRect(25, 314, 28, 7);
+        ctx.fillStyle = '#8ad8f0';
+        ctx.fillRect(27, 315, 10, 2);
+        // Hay bale
+        ctx.fillStyle = '#bfa043';
+        ctx.fillRect(262, 310, 32, 14);
+        ctx.fillStyle = '#e0c05a';
+        ctx.fillRect(263, 311, 30, 5);
+        ctx.fillStyle = '#735723';
+        ctx.fillRect(271, 310, 2, 14);
+        ctx.fillRect(284, 310, 2, 14);
+
+        // 2. Back Wooden Fence & Side Fence Posts
         ctx.fillStyle = '#855a37';
         ctx.fillRect(6, 296, W - 12, 2);
         ctx.fillStyle = '#634025';
-        ctx.fillRect(6, 298, W - 12, 3);
+        ctx.fillRect(6, 298, W - 12, 4);
         ctx.fillStyle = '#3b2414';
-        ctx.fillRect(6, 301, W - 12, 1);
-
-        // Left & Right Thick Wooden Fence Posts
+        ctx.fillRect(6, 302, W - 12, 2);
+        for (let px = 12; px <= W - 16; px += 48) {
+            ctx.fillStyle = '#52341d';
+            ctx.fillRect(px, 294, 5, 11);
+            ctx.fillStyle = '#996b42';
+            ctx.fillRect(px + 1, 295, 2, 9);
+        }
+        // Left & Right side fence posts
         ctx.fillStyle = '#5c3c23';
         ctx.fillRect(4, 296, 8, 218);
         ctx.fillRect(W - 12, 296, 8, 218);
@@ -918,160 +1087,130 @@ class PS1GoatPastureGame {
         ctx.fillRect(5, 296, 2, 218);
         ctx.fillRect(W - 11, 296, 2, 218);
 
-        const rowH = 70;
-        const cellW = 72;
-
-        for (let r = 0; r < ROWS; r++) {
-            const fenceY = 298 + (r + 1) * rowH - 8;
-
-            // Render 4 paddock stalls inside this row of the Pen!
-            for (let c = 0; c < COLS; c++) {
-                const slot = r * COLS + c;
-                const x = 14 + c * (cellW + 2);
-                const y = 302 + r * rowH;
-                const g = this.getGoatAtSlot(slot);
-
-                // Subtle wooden divider rail between adjacent stalls
-                if (c > 0) {
-                    ctx.fillStyle = '#4f331d';
-                    ctx.fillRect(x - 2, y + 6, 2, rowH - 16);
+        // Background hitbox for HERD (MOVE) mode so tapping grass sends the selected goat walking there!
+        if (this.penMode === 'move' && this.moveSourceId !== null) {
+            this.addHit(14, 310, W - 28, 192, (pt) => {
+                const src = this.getGoat(this.moveSourceId);
+                if (src && !src.dead) {
+                    src.targetX = Math.max(34, Math.min(286, pt.x));
+                    src.targetY = Math.max(336, Math.min(482, pt.y));
+                    src.penPause = 0;
+                    this.audio.playGoatSelect();
+                    this.showToast(`HERDING ${src.name}!`);
                 }
-
-                // Grassy paddock floor & little straw/clover flecks for empty stalls
-                if (!g) {
-                    ctx.fillStyle = '#36542a';
-                    ctx.fillRect(x + 2, y + 2, cellW - 4, rowH - 12);
-                    ctx.fillStyle = '#4e753c';
-                    ctx.fillRect(x + 12 + (slot * 7) % 30, y + 18 + (slot * 11) % 24, 2, 3);
-                    ctx.fillRect(x + 36 + (slot * 5) % 22, y + 28 + (slot * 9) % 18, 2, 3);
-                }
-
-                const isMoveSrc = this.penMode === 'move' && this.moveSourceSlot === slot;
-                if (isMoveSrc) {
-                    ctx.fillStyle = 'rgba(255, 214, 107, 0.25)';
-                    ctx.fillRect(x, y, cellW, rowH - 10);
-                }
-
-                if (g) {
-                    const isSel = g.id === this.selectedId;
-                    if (isSel) {
-                        ctx.strokeStyle = '#ffd66b';
-                        ctx.strokeRect(x + 0.5, y + 0.5, cellW - 1, rowH - 11);
-                    }
-                    // Render mini 3D goat standing on grass inside the pen stall!
-                    this.renderer.renderInViewport(g, 0.65 + slot * 0.4, 0.20, this.time, x + 2, y + 2, cellW - 4, 52, { isThumb: true });
-
-                    // Status badges on goat
-                    drawPixelText(ctx, `G${g.gen}`, x + 4, y + 4, '#ffd66b');
-                    if (g.locked) drawPixelText(ctx, '*', x + 4, y + 13, '#ffd66b');
-                    if (g.id === this.parentAId) drawPixelText(ctx, 'A', x + cellW - 10, y + 4, '#82bf75');
-                    if (g.id === this.parentBId) drawPixelText(ctx, 'B', x + cellW - 10, y + 13, '#f2a2cc');
-
-                    // Care / Adjacency alert badge
-                    const adj = this.getAdjacencyBonuses(g);
-                    if (g.dead) {
-                        drawPixelText(ctx, 'GONE', x + cellW / 2, y + 44, '#ff6b6b', 1, 'center');
-                    } else if (g.fullness > (g.dna.bloatLimit || 92)) {
-                        drawPixelText(ctx, 'BLOAT', x + cellW / 2, y + 44, '#ff6b6b', 1, 'center');
-                    } else if (g.fullness < 18) {
-                        drawPixelText(ctx, 'HAY!', x + cellW / 2, y + 44, '#e6a86a', 1, 'center');
-                    } else if (g.dna.goatType === 'billy' && (g.treats ?? 80) < 20) {
-                        drawPixelText(ctx, 'CANS', x + cellW / 2, y + 44, '#e88b6a', 1, 'center');
-                    } else if (adj.growthBoost) {
-                        drawPixelText(ctx, '+SPD', x + 4, y + 44, '#78d4a2');
-                    } else if (g.dna.goatType === 'clover') {
-                        drawPixelText(ctx, 'CLV', x + 4, y + 44, '#ffd66b');
-                    } else if (g.dna.goatType === 'shepherd') {
-                        drawPixelText(ctx, 'SHP', x + 4, y + 44, '#c98aff');
-                    } else if (g.dna.goatType === 'ram') {
-                        drawPixelText(ctx, 'RAM', x + 4, y + 44, '#78d4e8');
-                    }
-
-                    // Tiny growth bar if still a kid
-                    if (!g.dead && g.growth < 0.99) {
-                        ctx.fillStyle = '#120e0a';
-                        ctx.fillRect(x + 6, y + 53, cellW - 12, 4);
-                        ctx.fillStyle = '#5eb878';
-                        ctx.fillRect(x + 7, y + 54, Math.floor((cellW - 14) * g.growth), 2);
-                    }
-                } else if (this.penMode === 'move' && this.moveSourceSlot >= 0) {
-                    drawPixelText(ctx, 'PLACE', x + cellW / 2, y + 26, '#ffd66b', 1, 'center');
-                }
-
-                // Hitbox for stall
-                this.addHit(x, y, cellW, rowH - 8, () => this.onPenSlotTap(slot));
-            }
-
-            // Wooden Paddock Fence Rail with Vertical Fence Posts across the Pen!
-            ctx.fillStyle = '#8c603a';
-            ctx.fillRect(10, fenceY, W - 20, 2);
-            ctx.fillStyle = '#664226';
-            ctx.fillRect(10, fenceY + 2, W - 20, 4);
-            ctx.fillStyle = '#3b2414';
-            ctx.fillRect(10, fenceY + 6, W - 20, 2);
-
-            // Fence posts at stall corners
-            for (let c = 0; c <= COLS; c++) {
-                const px = 11 + c * (cellW + 2);
-                ctx.fillStyle = '#52341d';
-                ctx.fillRect(px, fenceY - 3, 5, 11);
-                ctx.fillStyle = '#996b42';
-                ctx.fillRect(px + 1, fenceY - 2, 2, 9);
-            }
+                this.moveSourceId = null;
+            });
         }
 
-        // Living Adjacency Visuals across the Wooden Pen!
-        const slotCenter = (s) => ({
-            x: 14 + (s % COLS) * (cellW + 2) + cellW / 2,
-            y: 302 + Math.floor(s / COLS) * rowH + 34
-        });
+        // 3. Living Proximity Adjacency Visuals between walking goats!
         for (const g of this.goats) {
             if (g.dead) continue;
-            const c0 = slotCenter(g.slot);
-            const adjSlots = this.getAdjacentSlots(g.slot);
+            const adj = this.getAdjacencyBonuses(g);
             if (g.dna.goatType === 'shepherd') {
-                // Warm lavender/green nurture sparks drifting across the fence to neighbors!
                 ctx.fillStyle = Math.sin(this.time * 4) > 0 ? '#c98aff' : '#78d4a2';
-                for (const ns of adjSlots) {
-                    const n = this.getGoatAtSlot(ns);
-                    if (!n || n.dead) continue;
-                    const c1 = slotCenter(ns);
-                    for (let k = 1; k <= 5; k++) {
-                        const t = k / 6;
-                        const rx = Math.round(c0.x + (c1.x - c0.x) * t);
-                        const ry = Math.round(c0.y + (c1.y - c0.y) * t + 14 + Math.sin(this.time * 3 + k) * 2);
+                for (const n of adj.neighbors) {
+                    for (let k = 1; k <= 4; k++) {
+                        const t = k / 5;
+                        const rx = Math.round(g.penX + (n.penX - g.penX) * t);
+                        const ry = Math.round(g.penY + (n.penY - g.penY) * t + Math.sin(this.time * 3 + k) * 3);
                         ctx.fillRect(rx, ry, 2, 2);
                     }
                 }
             } else if (g.dna.goatType === 'clover') {
-                // Animated clover blossoms drifting from Clover goat -> adjacent Billy goat!
-                for (const ns of adjSlots) {
-                    const n = this.getGoatAtSlot(ns);
-                    if (!n || n.dead || n.dna.goatType !== 'billy') continue;
-                    const c1 = slotCenter(ns);
-                    const prog = (this.time * 0.75 + g.slot * 0.3) % 1;
-                    const fx = Math.round(c0.x + (c1.x - c0.x) * prog);
-                    const fy = Math.round(c0.y + (c1.y - c0.y) * prog - Math.sin(prog * Math.PI) * 14);
+                for (const n of adj.neighbors) {
+                    if (n.dna.goatType !== 'billy') continue;
+                    const prog = (this.time * 0.75 + g.id * 0.3) % 1;
+                    const fx = Math.round(g.penX + (n.penX - g.penX) * prog);
+                    const fy = Math.round(g.penY + (n.penY - g.penY) * prog - Math.sin(prog * Math.PI) * 14);
                     ctx.fillStyle = '#78d4a2';
                     ctx.fillRect(fx, fy, 3, 3);
                     ctx.fillStyle = '#ffd66b';
                     ctx.fillRect(fx + 1, fy - 1, 1, 1);
                 }
             } else if (g.dna.goatType === 'ram') {
-                // Drifting golden sparks around Ram goat!
                 ctx.fillStyle = '#ffd66b';
                 for (let m = 0; m < 3; m++) {
-                    const a = this.time * 1.8 + m * 2.1 + g.slot;
-                    ctx.fillRect(Math.round(c0.x + Math.cos(a) * 22), Math.round(c0.y + Math.sin(a) * 14), 2, 2);
+                    const a = this.time * 1.8 + m * 2.1 + g.id;
+                    ctx.fillRect(Math.round(g.penX + Math.cos(a) * 18), Math.round(g.penY + Math.sin(a) * 10), 2, 2);
                 }
             }
         }
+
+        // 4. Depth-sorted Walking 3D Goats roaming together in the Pen!
+        const sorted = [...this.goats].sort((a, b) => (a.penY || 400) - (b.penY || 400));
+        for (const g of sorted) {
+            const gx = Math.round(g.penX ?? 160);
+            const gy = Math.round(g.penY ?? 400);
+            const isSel = g.id === this.selectedId;
+            const isHerdSrc = this.penMode === 'move' && this.moveSourceId === g.id;
+
+            // Ground shadow under hooves
+            ctx.fillStyle = 'rgba(14, 22, 10, 0.42)';
+            ctx.beginPath();
+            ctx.ellipse(gx, gy + 11, 14, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Selection / Herding ring on the grass
+            if (isSel || isHerdSrc) {
+                ctx.strokeStyle = isHerdSrc ? '#78d4a2' : '#ffd66b';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(gx, gy + 11, 16, 6, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Render 3D low-poly goat directly onto the grass!
+            this.renderer.renderGoatOnPasture(
+                g, g.penRotY ?? 0.65, 0.28, this.time,
+                gx, gy - 2, 42, g._walking ? g.walkPhase : null
+            );
+
+            // Compact overhead badge: Gen + Gender (M/F) + Parent A/B + Alert
+            const gsex = GENDERS[g.dna.gender] || GENDERS.doe;
+            let tag = `G${g.gen}${gsex.short}`;
+            if (g.id === this.parentAId) tag += ' A';
+            if (g.id === this.parentBId) tag += ' B';
+            if (g.locked) tag = '*' + tag;
+            drawPixelText(ctx, tag, gx, gy - 29, gsex.color, 1, 'center');
+
+            // Care alert below hooves if needed
+            if (g.dead) {
+                drawPixelText(ctx, 'GONE', gx, gy + 15, '#ff6b6b', 1, 'center');
+            } else if (g.fullness > (g.dna.bloatLimit || 92)) {
+                drawPixelText(ctx, 'BLOAT', gx, gy + 15, '#ff6b6b', 1, 'center');
+            } else if (g.fullness < 18) {
+                drawPixelText(ctx, 'HAY!', gx, gy + 15, '#e6a86a', 1, 'center');
+            } else if (g.dna.goatType === 'billy' && (g.treats ?? 80) < 20) {
+                drawPixelText(ctx, 'CANS', gx, gy + 15, '#e88b6a', 1, 'center');
+            } else if (g.growth < 0.99) {
+                ctx.fillStyle = '#120e0a';
+                ctx.fillRect(gx - 12, gy + 15, 24, 3);
+                ctx.fillStyle = '#5eb878';
+                ctx.fillRect(gx - 11, gy + 16, Math.floor(22 * g.growth), 1);
+            }
+
+            this.addHit(gx - 20, gy - 24, 40, 40, () => this.onPenGoatTap(g));
+        }
+
+        // 5. Front Wooden Fence Rail enclosing the bottom of the Pen!
+        const botY = 504;
+        ctx.fillStyle = '#8c603a';
+        ctx.fillRect(6, botY, W - 12, 2);
+        ctx.fillStyle = '#664226';
+        ctx.fillRect(6, botY + 2, W - 12, 5);
+        ctx.fillStyle = '#3b2414';
+        ctx.fillRect(6, botY + 7, W - 12, 2);
+        for (let px = 12; px <= W - 16; px += 48) {
+            ctx.fillStyle = '#52341d';
+            ctx.fillRect(px, botY - 4, 5, 13);
+            ctx.fillStyle = '#996b42';
+            ctx.fillRect(px + 1, botY - 3, 2, 11);
+        }
     }
 
-    onPenSlotTap(slot) {
-        const g = this.getGoatAtSlot(slot);
+    onPenGoatTap(g) {
+        if (!g) return;
         if (this.penMode === 'care') {
-            if (!g) return;
             this.selectedId = g.id;
             if (g.dead) {
                 this.clearDeadGoat();
@@ -1083,26 +1222,13 @@ class PS1GoatPastureGame {
             return;
         }
         if (this.penMode === 'move') {
-            if (this.moveSourceSlot < 0) {
-                if (!g) return;
-                this.moveSourceSlot = slot;
-                this.audio.playClick();
-                this.showToast('TAP DESTINATION PEN STALL');
-            } else {
-                const srcGoat = this.getGoatAtSlot(this.moveSourceSlot);
-                if (srcGoat) {
-                    if (g) g.slot = this.moveSourceSlot;
-                    srcGoat.slot = slot;
-                    this.audio.playGoatSelect();
-                    this.showToast('MOVED GOAT IN PEN!');
-                    this.saveState();
-                }
-                this.moveSourceSlot = -1;
-            }
+            this.moveSourceId = g.id;
+            this.selectedId = g.id;
+            this.audio.playClick();
+            this.showToast(`TAP GRASS TO HERD ${g.name}`);
             return;
         }
 
-        if (!g) return;
         this.selectedId = g.id;
         this.autoSpin = true;
 
@@ -1214,10 +1340,12 @@ class PS1GoatPastureGame {
         const d = sel.dna;
         const weird = getWeirdnessScore(d);
         const gt = GOAT_TYPES[d.goatType] || GOAT_TYPES.dairy;
+        const gs = GENDERS[d.gender] || GENDERS.doe;
         drawPixelText(ctx, `${sel.name} (W:${weird})`, 10, 296, '#e6c982');
-        drawPixelText(ctx, `${gt.label} / ${(d.silhouette || 'standard').toUpperCase()}`, 10, 307, gt.color);
+        drawPixelText(ctx, `${gs.label} ${gt.label} / ${(d.silhouette || 'standard').toUpperCase()}`, 10, 307, gs.color);
 
         const pairs = [
+            ['GENDER', gs.label],
             ['STAMINA', `${Math.round((d.stamina ?? 0.45) * 100)}%`],
             ['MAX HAY', `${d.bloatLimit || 92}%`],
             ['BODY LEN', d.bodyLen.toFixed(2)],
@@ -1225,7 +1353,6 @@ class PS1GoatPastureGame {
             ['NECK LEN', d.neckLen.toFixed(2)],
             ['BEARD', d.beardLen.toFixed(2)],
             ['EAR LEN', d.earLength.toFixed(2)],
-            ['EAR DRP', d.earDroop.toFixed(2)],
             ['FLOAT', d.floatingGap > 0.03 ? d.floatingGap.toFixed(2) : 'NONE'],
             ['COAT', d.coatType.slice(0, 8)],
             ['COAT HUE', `${Math.round(d.coatHue)}`],
@@ -1294,23 +1421,46 @@ class PS1GoatPastureGame {
             const cy = 156;
             const tier = getTier(child.gen);
             const gt = GOAT_TYPES[child.dna.goatType] || GOAT_TYPES.dairy;
+            const gs = GENDERS[child.dna.gender] || GENDERS.doe;
 
             drawPS1Box(ctx, cx, cy, cw, ch, '#1b1612', tier.color);
             this.renderer.renderInViewport(
                 { ...child, growth: 1.0 }, this.time * 0.9 + i, 0.22, this.time,
-                cx + 4, cy + 4, cw - 8, 96, { isThumb: true }
+                cx + 4, cy + 4, cw - 8, 92, { isThumb: true }
             );
-            drawPixelText(ctx, child.name.split(' ')[0].slice(0, 12), cx + cw / 2, cy + 106, tier.color, 1, 'center');
-            drawPixelText(ctx, (child.name.split(' ')[1] || '').slice(0, 12), cx + cw / 2, cy + 117, '#fff7e0', 1, 'center');
-            drawPixelText(ctx, gt.label, cx + cw / 2, cy + 132, gt.color, 1, 'center');
-            drawPixelText(ctx, child.dna.hornType.replace('_', ' ').slice(0, 12), cx + cw / 2, cy + 144, '#bfb49d', 1, 'center');
-            drawPixelText(ctx, `W:${getWeirdnessScore(child.dna)}`, cx + cw / 2, cy + 157, '#ffd66b', 1, 'center');
+            drawPixelText(ctx, gs.label, cx + cw / 2, cy + 8, gs.color, 1, 'center');
+            drawPixelText(ctx, child.name.split(' ')[0].slice(0, 12), cx + cw / 2, cy + 102, tier.color, 1, 'center');
+            drawPixelText(ctx, (child.name.split(' ')[1] || '').slice(0, 12), cx + cw / 2, cy + 113, '#fff7e0', 1, 'center');
+            drawPixelText(ctx, gt.label, cx + cw / 2, cy + 128, gt.color, 1, 'center');
+            drawPixelText(ctx, child.dna.hornType.replace('_', ' ').slice(0, 12), cx + cw / 2, cy + 141, '#bfb49d', 1, 'center');
+            drawPixelText(ctx, `W:${getWeirdnessScore(child.dna)} (${gs.short})`, cx + cw / 2, cy + 155, '#ffd66b', 1, 'center');
 
             this.addHit(cx, cy, cw, ch, () => this.pickKid(child));
         });
 
         drawPS1Button(ctx, 100, 348, 120, 24, 'CANCEL', { bg: '#472525', hi: '#a85252' });
         this.addHit(100, 348, 120, 24, () => { this.pendingKids = null; this.audio.playClick(); });
+    }
+
+    renderButcherModal(ctx) {
+        const g = this.getSelected();
+        const yInfo = getButcherYield(g);
+        const gs = GENDERS[g.dna.gender] || GENDERS.doe;
+        ctx.fillStyle = 'rgba(12, 9, 7, 0.84)';
+        ctx.fillRect(0, 0, W, H);
+        this.addHit(0, 0, W, H, () => {});
+
+        drawPS1Box(ctx, 20, 178, W - 40, 138, '#241e19', '#e86a6a', '#0d0a08');
+        drawPixelText(ctx, `BUTCHER ${g.name.slice(0, 14)}?`, W / 2, 196, '#ff8a8a', 1, 'center');
+        drawPixelText(ctx, `${gs.label} - GEN ${g.gen} (${Math.round(g.growth * 100)}% GROWN)`, W / 2, 212, gs.color, 1, 'center');
+        drawPixelText(ctx, `MEAT & HIDE: +${yInfo.gold}G`, W / 2, 232, '#ffd66b', 1, 'center');
+        drawPixelText(ctx, `BONUS: ${yInfo.bonusLabel}`, W / 2, 247, '#78d4a2', 1, 'center');
+
+        drawPS1Button(ctx, 36, 274, 116, 28, 'BUTCHER', { bg: '#6b2222', hi: '#ff7a7a', textCol: '#fff2f2' });
+        this.addHit(36, 274, 116, 28, () => this.butcherSelected());
+
+        drawPS1Button(ctx, 168, 274, 116, 28, 'CANCEL', { bg: '#362d24', hi: '#8a7964' });
+        this.addHit(168, 274, 116, 28, () => { this.confirmButcher = false; this.audio.playClick(); });
     }
 
     renderRestartModal(ctx) {

@@ -109,6 +109,13 @@ export class CozyAudio {
         [523, 659, 880, 1174].forEach((f, i) => this.playTone(f, 0.22, 'triangle', 0.09, i * 0.05));
     }
 
+    playButcher() {
+        // Low retro chop thud + coin clink
+        this.playTone(135, 0.12, 'sawtooth', 0.14);
+        this.playTone(88, 0.16, 'triangle', 0.12, 0.06);
+        this.playTone(987.77, 0.10, 'square', 0.06, 0.16);
+    }
+
     startAmbient() {
         // Soft, slow PS1-style cozy Rhodes/kalimba pasture chord progressions (Fmaj7 -> Em7 -> Dm7 -> Cmaj7)
         const chords = [

@@ -54,12 +54,14 @@ function rotZ(v, a) {
 // =============================================================================
 // PROCEDURAL 3D LOW-POLY GOAT MESH GENERATOR
 // =============================================================================
-export function buildGoatGeometry(goat, time = 0) {
+export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
     const dna = goat.dna;
     const rng = mulberry32(goat.seed);
     const tris = [];
     const growth = Math.max(0.08, Math.min(1.0, goat.growth ?? 1.0));
     const isDead = !!goat.dead;
+    const isBuck = dna.gender === 'buck';
+    const isDoe = dna.gender === 'doe';
     const chroma = (!isDead && dna.chromaticShift > 0) ? (time * 45 * dna.chromaticShift) : 0;
 
     const addTri = (v0, v1, v2, col, emissive = 0) => {
@@ -120,17 +122,18 @@ export function buildGoatGeometry(goat, time = 0) {
     const bellCol   = hslToRgb(dna.bellHue + chroma * 0.5, 76, 62);
     const coatEm = (dna.coatType === 'crystal' || dna.coatType === 'nebula') ? 0.35 : (dna.hornGlow * 0.12);
 
-    // Silhouette & Growth Scaling (baby kids are smaller with cuter oversized heads!)
+    // Silhouette, Gender & Growth Scaling (baby kids are smaller with cuter oversized heads!)
     const s = 0.48 + 0.52 * growth;
     const sil = dna.silhouette || 'standard';
     const lenMul  = sil === 'pygmy' ? 0.80 : (sil === 'longneck' ? 0.96 : 1.0);
-    const widMul  = sil === 'pygmy' ? 1.18 : (sil === 'longneck' ? 0.88 : 1.0);
+    const widMul  = (sil === 'pygmy' ? 1.18 : (sil === 'longneck' ? 0.88 : 1.0)) * (isBuck ? 1.08 : 0.96);
     const legMul  = sil === 'pygmy' ? 0.68 : (sil === 'longneck' ? 1.15 : 1.0);
     const neckMul = sil === 'pygmy' ? 0.82 : (sil === 'longneck' ? 1.48 : 1.0);
 
     const pulse = isDead ? 1.0 : (1.0 + Math.sin(time * 2.6) * dna.breathPulse);
     const hoverY = (!isDead && dna.floatingGap > 0.04) ? (0.14 + dna.floatingGap * 0.48 + Math.sin(time * 2.2) * 0.08) : 0;
-    const idleBob = isDead ? -0.35 : Math.sin(time * dna.bobSpeed) * dna.bobAmp;
+    const isWalking = walkPhase !== null && !isDead;
+    const idleBob = isDead ? -0.35 : (isWalking ? Math.abs(Math.sin(walkPhase)) * 0.06 : Math.sin(time * dna.bobSpeed) * dna.bobAmp);
 
     const bodyLen = (dna.bodyLen || 1.05) * lenMul * s * pulse;
     const bodyW   = (dna.bodyWidth || 0.42) * widMul * s * pulse;
@@ -148,21 +151,22 @@ export function buildGoatGeometry(goat, time = 0) {
     const legPositions = [
         { sx: -1, sz:  1, phase: 0.0 },
         { sx:  1, sz:  1, phase: Math.PI },
-        { sx: -1, sz: -1, phase: Math.PI * 0.6 },
-        { sx:  1, sz: -1, phase: Math.PI * 1.6 }
+        { sx: -1, sz: -1, phase: Math.PI },
+        { sx:  1, sz: -1, phase: 0.0 }
     ];
     for (const lp of legPositions) {
-        const step = isDead ? 0 : Math.sin(time * dna.bobSpeed * 1.4 + lp.phase) * 0.035;
+        const stride = isWalking ? Math.sin(walkPhase + lp.phase) * 0.22 * s : (isDead ? 0 : Math.sin(time * dna.bobSpeed * 1.4 + lp.phase) * 0.035);
+        const lift = isWalking ? Math.max(0, Math.cos(walkPhase + lp.phase)) * 0.14 * s : Math.max(0, stride * 1.4);
         const hipX = lp.sx * bodyW * 0.56;
         const hipZ = lp.sz * bodyLen * 0.34;
         const hipY = torsoY - bodyH * 0.42;
-        const kneeY = groundY + legH * 0.46 + hoverY + Math.max(0, step);
-        const footY = groundY + 0.09 + hoverY + Math.max(0, step * 1.4);
-        const footZ = hipZ + step * 1.1;
+        const kneeY = groundY + legH * 0.46 + hoverY + lift * 0.55;
+        const footY = groundY + 0.09 + hoverY + lift;
+        const footZ = hipZ + stride;
 
         const legRad = Math.max(0.065, bodyW * 0.22);
-        addTube([hipX, hipY, hipZ], [hipX, kneeY, footZ * 0.96], legRad * 1.12, legRad * 0.85, coatMain, 4, coatEm);
-        addTube([hipX, kneeY, footZ * 0.96], [hipX, footY, footZ], legRad * 0.82, legRad * 0.68, coatDark, 4, coatEm);
+        addTube([hipX, hipY, hipZ], [hipX, kneeY, (hipZ + footZ) * 0.5], legRad * 1.12, legRad * 0.85, coatMain, 4, coatEm);
+        addTube([hipX, kneeY, (hipZ + footZ) * 0.5], [hipX, footY, footZ], legRad * 0.82, legRad * 0.68, coatDark, 4, coatEm);
         // Cloven dark hoof
         addBox(hipX, footY - 0.05, footZ + 0.02, legRad * 1.45, 0.11, legRad * 1.7, hoofCol, 0);
     }
@@ -250,9 +254,10 @@ export function buildGoatGeometry(goat, time = 0) {
         }
     }
 
-    // Cute dairy udder underneath
-    if (dna.goatType === 'dairy') {
-        addBox(0, torsoY - bodyH * 0.88, -bodyLen * 0.16, bodyW * 0.55, bodyH * 0.35, bodyLen * 0.22, [232, 178, 176], 0);
+    // Cute udder on Does (extra full on Dairy Does!)
+    if (isDoe) {
+        const uMul = dna.goatType === 'dairy' ? 1.15 : 0.78;
+        addBox(0, torsoY - bodyH * 0.88, -bodyLen * 0.16, bodyW * 0.50 * uMul, bodyH * 0.34 * uMul, bodyLen * 0.20 * uMul, [232, 178, 176], 0);
     }
 
     // -------------------------------------------------------------------------
@@ -386,10 +391,10 @@ export function buildGoatGeometry(goat, time = 0) {
             [Math.cos(a1) * f0.rx, f0.y + Math.sin(a1) * f0.ry, f0.z], noseCol, 0.05);
     }
 
-    // Cud-chewing lower jaw + Iconic Goat Beard!
+    // Cud-chewing lower jaw + Iconic Goat Beard (longer on Bucks, petite on Does!)
     const chew = isDead ? 0 : Math.abs(Math.sin(time * 3.4 + goat.seed)) * 0.06 * hs;
     const chin = [0, -0.38 * hs - chew, hs * 0.72];
-    const beardLen = (dna.beardLen || 0.22) * s;
+    const beardLen = (dna.beardLen || 0.22) * s * (isBuck ? 1.35 : 0.65);
     const beardTip = [Math.sin(time * 2.5) * 0.02, chin[1] - beardLen, chin[2] - 0.06 * hs];
     hTri([-0.18 * hs, chin[1] + 0.08 * hs, chin[2] - 0.14 * hs], [0.18 * hs, chin[1] + 0.08 * hs, chin[2] - 0.14 * hs], beardTip, coatPat, coatEm);
     hTri([0, chin[1] + 0.06 * hs, chin[2] + 0.12 * hs], [0, chin[1] + 0.06 * hs, chin[2] - 0.22 * hs], beardTip, coatDark, coatEm);
@@ -436,9 +441,9 @@ export function buildGoatGeometry(goat, time = 0) {
         hTri(e0, eTip, [e0[0], e0[1] - 0.10 * hs, e0[2] - 0.10 * hs], coatDark, coatEm);
     }
 
-    // Procedural 3D Horns!
+    // Procedural 3D Horns (Bucks +25% larger, Does sleeker!)
     const hType = dna.hornType || 'curved';
-    const hLen = (dna.hornLen || 0.48) * s * growth;
+    const hLen = (dna.hornLen || 0.48) * s * growth * (isBuck ? 1.25 : 0.80);
     const hSpr = (dna.hornSpread || 0.32);
     const hEm = Math.max(dna.hornGlow || 0, (hType === 'lantern' || hType === 'halo_horns' || hType === 'crystal_spire') ? 0.65 : 0.05);
 
@@ -808,6 +813,11 @@ export class PS1Renderer {
             ctx.closePath();
             ctx.fill();
         }
+    }
+
+    renderGoatOnPasture(goat, rotAngleY, tiltX, time, cx, cy, scaleSize = 48, walkPhase = null) {
+        const tris = buildGoatGeometry(goat, time, walkPhase);
+        this.projectAndDrawTris(tris, 0, 296, 320, 220, 4.35, scaleSize * 1.32, cx, cy, rotAngleY, tiltX, -0.14);
     }
 
     renderInViewport(goat, rotAngleY, tiltX, time, vx, vy, vw, vh, options = {}) {

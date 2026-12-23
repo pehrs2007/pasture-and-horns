@@ -16,6 +16,11 @@ export const GOAT_TYPES = {
     ram:      { label: 'RAM',      color: '#78d4e8', bonus: 'ADJ: AUTO-BREEDS EMPTY PENS' }
 };
 
+export const GENDERS = {
+    buck: { label: 'BUCK', short: 'M', color: '#78c2ff', bonus: '+25% HORNS / +15% MEAT' },
+    doe:  { label: 'DOE',  short: 'F', color: '#ff94c2', bonus: '+18% GROW / +MILK' }
+};
+
 export const TIERS = [
     { minGen: 0,  name: 'Barnyard',  color: '#a8c295' },
     { minGen: 2,  name: 'Pastoral',  color: '#78d4a2' },
@@ -121,7 +126,31 @@ export function getGoatValue(goat) {
     const w = getWeirdnessScore(goat.dna);
     const maturity = goat.growth >= 0.99 ? 1.0 : 0.35;
     const typeMult = goat.dna.goatType === 'billy' ? 1.35 : (goat.dna.goatType === 'dairy' ? 1.0 : 1.18);
-    return Math.max(6, Math.round((10 + goat.gen * 8 + w * 0.65) * maturity * typeMult));
+    const genderMult = goat.dna.gender === 'buck' ? 1.06 : 1.0;
+    return Math.max(6, Math.round((10 + goat.gen * 8 + w * 0.65) * maturity * typeMult * genderMult));
+}
+
+export function getButcherYield(goat) {
+    if (goat.dead) return { gold: 3, bonusId: null, bonusLabel: 'NONE' };
+    const sizeFactor = ((goat.dna.bodyLen || 1.0) * (goat.dna.bodyWidth || 0.42)) / 0.44;
+    const maturity = 0.45 + 0.55 * (goat.growth ?? 1.0);
+    const genderMult = goat.dna.gender === 'buck' ? 1.15 : 1.0;
+    const base = getGoatValue(goat);
+    const gold = Math.max(8, Math.round((base * 0.78 + sizeFactor * 8) * maturity * genderMult));
+
+    let bonusId = null;
+    let bonusLabel = 'CHEVON & HIDE';
+    if (goat.dna.gender === 'doe' && (goat.dna.goatType === 'dairy' || goat.dna.goatType === 'clover')) {
+        bonusId = 'growth_milk';
+        bonusLabel = '+1 GROWTH MILK';
+    } else if (goat.dna.goatType === 'billy' || goat.dna.goatType === 'ram') {
+        bonusId = 'tin_cans';
+        bonusLabel = '+1 TIN CAN SCRAP';
+    } else if (goat.gen >= 3 && Math.random() < 0.5) {
+        bonusId = 'wild_clover';
+        bonusLabel = '+1 WILD CLOVER';
+    }
+    return { gold, bonusId, bonusLabel };
 }
 
 export function getGrowDuration(gen) {
@@ -146,6 +175,7 @@ export function createStarterGoats() {
         breedTimer: 0,
         dna: {
             gen: 0,
+            gender: 'doe',
             goatType: 'dairy',
             silhouette: 'standard',
             stamina: 0.45,       // 0.15 (hungry) .. 0.95 (mountain hardy)
@@ -191,25 +221,25 @@ export function createStarterGoats() {
 
     return [
         mk(0, 1011, 'Barnaby Dairy', 'Capra domestica', {
-            goatType: 'dairy', stamina: 0.45, bloatLimit: 92,
+            gender: 'buck', goatType: 'dairy', stamina: 0.45, bloatLimit: 92,
             coatType: 'spotted', coatHue: 38, coatSat: 16, coatLight: 86, patternHue: 24, patternAmt: 0.45,
             hornType: 'curved', collarType: 'brass_bell'
         }),
         mk(1, 2027, 'Clover Belle', 'Capra trifolium', {
-            goatType: 'clover', silhouette: 'standard', stamina: 0.38, bloatLimit: 95,
+            gender: 'doe', goatType: 'clover', silhouette: 'standard', stamina: 0.38, bloatLimit: 95,
             coatType: 'belted', coatHue: 30, coatSat: 38, coatLight: 66, patternHue: 44, patternAmt: 0.55,
             earLength: 0.42, earDroop: 0.72, beardLen: 0.14,
             hornType: 'nub', hornLen: 0.24, collarType: 'floral_wreath', collarHue: 118, bellHue: 52,
             orbiter: 'hay_motes'
         }),
         mk(2, 3049, 'Crag Pebble', 'Capra montana', {
-            goatType: 'mountain', silhouette: 'pygmy', stamina: 0.88, bloatLimit: 78,
+            gender: 'doe', goatType: 'mountain', silhouette: 'pygmy', stamina: 0.88, bloatLimit: 78,
             bodyLen: 0.86, bodyWidth: 0.48, legHeight: 0.46, neckLen: 0.38,
             coatType: 'shaggy', coatHue: 210, coatSat: 14, coatLight: 58, shagginess: 0.72,
             hornType: 'curved', hornLen: 0.56, hornHue: 30, collarType: 'rope'
         }),
         mk(4, 4099, 'Old Gruff', 'Capra vorax', {
-            goatType: 'billy', stamina: 0.30, bloatLimit: 98,
+            gender: 'buck', goatType: 'billy', stamina: 0.30, bloatLimit: 98,
             bodyLen: 1.15, bodyWidth: 0.46, legHeight: 0.68, beardLen: 0.46,
             coatType: 'short', coatHue: 22, coatSat: 42, coatLight: 36, patternHue: 14,
             hornType: 'ram_curl', hornLen: 0.72, hornSpread: 0.52, hornCurl: 0.72, hornHue: 38,
@@ -218,7 +248,7 @@ export function createStarterGoats() {
     ];
 }
 
-export function breedGoats(gA, gB, tonicId = null) {
+export function breedGoats(gA, gB, tonicId = null, genderBias = null) {
     const a = gA.dna;
     const b = gB.dna;
     const gen = Math.max(gA.gen, gB.gen) + 1;
@@ -237,6 +267,9 @@ export function breedGoats(gA, gB, tonicId = null) {
         return ((h % 360) + 360) % 360;
     };
 
+    let gender = (genderBias === 'buck' || genderBias === 'doe')
+        ? genderBias
+        : (Math.random() < 0.5 ? 'buck' : 'doe');
     let goatType = Math.random() < 0.5 ? a.goatType : b.goatType;
     let silhouette = Math.random() < 0.5 ? (a.silhouette || 'standard') : (b.silhouette || 'standard');
     if (Math.random() < 0.18) silhouette = pick(SILHOUETTES);
@@ -258,6 +291,7 @@ export function breedGoats(gA, gB, tonicId = null) {
 
     const dna = {
         gen,
+        gender,
         goatType,
         silhouette,
         stamina,
