@@ -4,7 +4,7 @@ import {
     getGoatValue, getButcherYield, GOAT_TYPES, GENDERS, TONICS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
 } from './genetics.js';
-import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dbutcher';
+import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dbutcher3';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
 import { CozyAudio } from './cozyaudio.js?v=3dbutcher';
 
@@ -2096,12 +2096,12 @@ class PS1GoatPastureGame {
             drawPixelText(ctx, 'HIDE', hx + 21, hy + 19, '#e6c982', 1, 'center');
         }
 
-        // Render the ACTUAL 3D GOAT MODEL (1.75x larger!) clipped cleanly to the wooden chopping block!
+        // Render the ACTUAL 3D GOAT MODEL (1.75x larger!) centered on its main body at (160, 238)
         ctx.save();
         ctx.beginPath();
         ctx.rect(bx + 2, by + 2, bw - 4, bh - 4);
         ctx.clip();
-        this.renderer.renderButcheredGoat3D(bg.goat, this.time, bg, 160, 280, 196);
+        this.renderer.renderButcheredGoat3D(bg.goat, this.time, bg, 160, 238, 196);
         ctx.restore();
 
         // Labels under each physically separated 3D cut

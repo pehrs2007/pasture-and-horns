@@ -1040,27 +1040,27 @@ export class PS1Renderer {
                     const pivot = [0, torsoY + 0.1, zCutHead];
                     p = vAdd(rotX(vSub(p, pivot), roll), pivot);
                 }
-                return [p[0], p[1] + dy, p[2] + dz];
+                return [p[0], p[1] - torsoY + dy, p[2] + dz];
             };
             outTris.push({ v0: xf(tr.v0), v1: xf(tr.v1), v2: xf(tr.v2), col, emissive: em });
         }
 
         // Inject 3D meat + bone cross-section caps onto separated cut planes!
         if (sepHead > 0.04) {
-            addCap(zCutHead, bodyW * 0.44, bodyH * 0.44, torsoY + bodyH * 0.28, 0.42 * sepHead, -0.14 * sepHead, -1);
-            addCap(zCutHead, bodyW * 0.48, bodyH * 0.48, torsoY + bodyH * 0.22, 0.16 * sepShoulder, -0.08 * sepShoulder, 1);
+            addCap(zCutHead, bodyW * 0.44, bodyH * 0.44, bodyH * 0.28, 0.44 * sepHead, -0.14 * sepHead, -1);
+            addCap(zCutHead, bodyW * 0.48, bodyH * 0.48, bodyH * 0.22, 0.18 * sepShoulder, -0.07 * sepShoulder, 1);
         }
         if (sepShoulder > 0.04) {
-            addCap(zCutRibs, bodyW * 0.88, bodyH * 0.84, torsoY, 0.16 * sepShoulder, -0.08 * sepShoulder, -1);
-            addCap(zCutRibs, bodyW * 0.88, bodyH * 0.84, torsoY, 0, 0.06 * sepHaunch, 1);
+            addCap(zCutRibs, bodyW * 0.88, bodyH * 0.84, 0, 0.18 * sepShoulder, -0.07 * sepShoulder, -1);
+            addCap(zCutRibs, bodyW * 0.88, bodyH * 0.84, 0, 0, 0.06 * sepHaunch, 1);
         }
         if (sepHaunch > 0.04) {
-            addCap(zCutHaunch, bodyW * 0.86, bodyH * 0.82, torsoY, 0, 0.06 * sepHaunch, -1);
-            addCap(zCutHaunch, bodyW * 0.86, bodyH * 0.82, torsoY, -0.34 * sepHaunch, -0.06 * sepHaunch, 1);
+            addCap(zCutHaunch, bodyW * 0.86, bodyH * 0.82, 0, 0, 0.06 * sepHaunch, -1);
+            addCap(zCutHaunch, bodyW * 0.86, bodyH * 0.82, 0, -0.34 * sepHaunch, -0.06 * sepHaunch, 1);
         }
 
-        // Render side-on (-PI/2 so head +Z is left, rump -Z is right) with subtle top-down 3D angle!
-        this.projectAndDrawTris(outTris, 28, 116, 264, 244, 4.35, scaleSize * 1.24, cx, cy, -Math.PI / 2, 0.24, -0.14);
+        // Render side-on (-PI/2 so head +Z is left, rump -Z is right) with main body centered at (cx, cy)!
+        this.projectAndDrawTris(outTris, 28, 116, 264, 244, 4.35, scaleSize * 1.24, cx, cy, -Math.PI / 2, 0.24, 0);
     }
 
     renderInViewport(goat, rotAngleY, tiltX, time, vx, vy, vw, vh, options = {}) {
