@@ -124,6 +124,41 @@ export class CozyAudio {
         this.playTone(390, 0.06, 'sawtooth', 0.08, 0.05);
     }
 
+    playPaint() {
+        this.playTone(680 + Math.random() * 140, 0.04, 'sine', 0.04);
+    }
+
+    playShotgun() {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+        // White-noise shotgun blast burst
+        const len = Math.floor(this.ctx.sampleRate * 0.34);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8);
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1800, now);
+        filter.frequency.exponentialRampToValueAtTime(220, now + 0.32);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        src.start(now);
+
+        // Deep sub-bass boom + pump rack clack
+        this.playTone(62, 0.26, 'triangle', 0.22, 0);
+        this.playTone(95, 0.16, 'sawtooth', 0.16, 0.01);
+        this.playTone(480, 0.05, 'square', 0.06, 0.36);
+        this.playTone(620, 0.05, 'square', 0.06, 0.43);
+    }
+
     startAmbient() {
         // Soft, slow PS1-style cozy Rhodes/kalimba pasture chord progressions (Fmaj7 -> Em7 -> Dm7 -> Cmaj7)
         const chords = [

@@ -1063,6 +1063,67 @@ export class PS1Renderer {
         this.projectAndDrawTris(outTris, 28, 116, 264, 244, 4.35, scaleSize * 1.24, cx, cy, -Math.PI / 2, 0.24, 0);
     }
 
+    renderGoatWithBullseye3D(goat, time, bullseyePts, rotAngleY, tiltX, cx, cy, scaleSize = 112, walkPhase = null, centerOnTorso = false) {
+        const rawTris = buildGoatGeometry(goat, time, walkPhase);
+        const dna = goat.dna;
+        const growth = Math.max(0.08, Math.min(1.0, goat.growth ?? 1.0));
+        const s = 0.48 + 0.52 * growth;
+        const sil = dna.silhouette || 'standard';
+        const widMul = (sil === 'pygmy' ? 1.18 : (sil === 'longneck' ? 0.88 : 1.0)) * (dna.gender === 'buck' ? 1.08 : 0.96);
+        const legMul = sil === 'pygmy' ? 0.68 : (sil === 'longneck' ? 1.15 : 1.0);
+        const bodyW  = (dna.bodyWidth || 0.42) * widMul * s;
+        const bodyH  = bodyW * 0.90;
+        const legH   = (dna.legHeight || 0.64) * legMul * s;
+        const torsoY = -0.92 + legH + bodyH * 0.68;
+
+        const hasMarks = Array.isArray(bullseyePts) && bullseyePts.length > 0;
+        let avgZ = 0, avgY = 0;
+        if (hasMarks) {
+            for (const p of bullseyePts) { avgZ += p.z; avgY += p.y; }
+            avgZ /= bullseyePts.length;
+            avgY /= bullseyePts.length;
+        }
+
+        const outTris = [];
+        for (let i = 0; i < rawTris.length; i++) {
+            const tr = rawTris[i];
+            let col = tr.col;
+            let em = tr.emissive;
+
+            if (hasMarks) {
+                const cz = (tr.v0[2] + tr.v1[2] + tr.v2[2]) / 3;
+                const cyT = ((tr.v0[1] + tr.v1[1] + tr.v2[1]) / 3) - torsoY;
+                // Check if this 3D polygon is touched by the player's painted red bullseye!
+                let hitPaint = false;
+                for (let j = 0; j < bullseyePts.length; j++) {
+                    const dz = cz - bullseyePts[j].z;
+                    const dy = cyT - bullseyePts[j].y;
+                    if (dz * dz + dy * dy <= 0.036) { hitPaint = true; break; }
+                }
+                if (hitPaint) {
+                    // Crisp red-white-red concentric bullseye shading centered on the painted mark!
+                    const d = Math.hypot(cz - avgZ, cyT - avgY);
+                    if (d < 0.09) { col = [232, 32, 32]; em = 0.25; }
+                    else if (d < 0.17) { col = [248, 242, 232]; em = 0.20; }
+                    else { col = [224, 34, 34]; em = 0.22; }
+                }
+            }
+
+            if (centerOnTorso) {
+                const xf = (v) => [v[0], v[1] - torsoY, v[2]];
+                outTris.push({ v0: xf(tr.v0), v1: xf(tr.v1), v2: xf(tr.v2), col, emissive: em });
+            } else {
+                outTris.push({ v0: tr.v0, v1: tr.v1, v2: tr.v2, col, emissive: em });
+            }
+        }
+
+        this.projectAndDrawTris(
+            outTris, 0, 0, 320, 520,
+            4.35, scaleSize * 1.24, cx, cy,
+            rotAngleY, tiltX, centerOnTorso ? 0 : -0.14
+        );
+    }
+
     renderInViewport(goat, rotAngleY, tiltX, time, vx, vy, vw, vh, options = {}) {
         const ctx = this.ctx;
         const isThumb = !!options.isThumb;

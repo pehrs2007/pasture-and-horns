@@ -1,12 +1,12 @@
-// PASTURE & HORNS — Unified PS1 Canvas Pasture, Wooden Goat Pen, 12-Slot Meat Fridge & Rare Dealers
+// PASTURE & HORNS — Unified PS1 Canvas Pasture, Wooden Goat Pen, 12-Slot Meat Fridge, Rare Dealers & Shooting Range
 import {
     createStarterGoats, breedGoats, getTier, getWeirdnessScore,
-    getGoatValue, getButcherYield, createMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
+    getGoatValue, getButcherYield, createMeatCut, createMincedMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
-} from './genetics.js?v=fridge1';
-import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dbutcher3';
+} from './genetics.js?v=range1';
+import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=range1';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
-import { CozyAudio } from './cozyaudio.js?v=3dbutcher';
+import { CozyAudio } from './cozyaudio.js?v=range1';
 
 const W = 320;
 const H = 520;
@@ -105,6 +105,25 @@ const RARE_DEALERS = [
     }
 ];
 
+// Rednecks — ask to buy a live goat for their Shooting Range (and after 4 runs, offer you a Shotgun!)
+const REDNECKS = [
+    {
+        isRedneck: true, who: 'CLETUS', req: 'LIVE GOAT (RANGE)', pay: 30, color: '#e88b5a',
+        match: () => true,
+        npc: { hat: 'cap', hatCol: [148, 52, 34], robe: [122, 64, 42], shirt: [186, 152, 108], trim: [58, 86, 128], beard: [112, 72, 38] }
+    },
+    {
+        isRedneck: true, who: 'BOBBY RAY', req: 'LIVE GOAT (RANGE)', pay: 35, color: '#e88b5a',
+        match: () => true,
+        npc: { hat: 'straw', robe: [64, 88, 126], shirt: [192, 68, 58], trim: [142, 92, 52], beard: [146, 98, 52] }
+    },
+    {
+        isRedneck: true, who: 'UNCLE EARL', req: 'LIVE GOAT (RANGE)', pay: 32, color: '#e88b5a',
+        match: () => true,
+        npc: { hat: 'cap', hatCol: [66, 94, 48], robe: [94, 76, 54], shirt: [198, 186, 146], trim: [146, 52, 42], beard: [188, 182, 172] }
+    }
+];
+
 class PS1GoatPastureGame {
     constructor() {
         this.canvas = document.getElementById('screen');
@@ -129,6 +148,8 @@ class PS1GoatPastureGame {
         this.coins = 40;
         this.inventory = this.defaultInventory();
         this.selectedBreedTonic = null;
+        this.rangeCount = 0;       // Shooting range minigame runs completed (4 unlocks Shotgun!)
+        this.hasShotgun = false;   // Unlocked from Rednecks after 4 range runs
         this.orders = [this.rollOrder(), this.rollOrder()];
         this.activeOrderIdx = 0;
         this.npcHappyTimer = 0;
@@ -137,6 +158,8 @@ class PS1GoatPastureGame {
         this.pendingKids = null;
         this.confirmRestart = false;
         this.butcherGame = null;
+        this.butcherChoice = false;
+        this.rangeGame = null;     // { phase: 'pick'|'paint'|'aim'|'result', ... }
         this.hitboxes = [];
 
         // Interactive dragging & wall painting state in Pen
@@ -188,7 +211,7 @@ class PS1GoatPastureGame {
         return this.fridge.find(m => m.id === this.selectedMeatId) || this.fridge[0];
     }
 
-    rollOrder(excludeWho = null, allowDealer = true) {
+    rollOrder(excludeWho = null, allowSpecial = true) {
         const hasMutMeat = this.fridge.some(m => m.mutation && m.mutation !== 'none');
         const hasEzekiel = this.fridge.some(m => ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(m.mutation));
         const genMax = Math.max(
@@ -196,13 +219,27 @@ class PS1GoatPastureGame {
             this.fridge.length ? Math.max(...this.fridge.map(m => m.gen)) : 0
         );
 
-        // ~28% chance a Rare Mutation Dealer visits the storefront (demanding Meat + Gold for an Injection!)
-        if (allowDealer && Math.random() < 0.28) {
-            let dPool = RARE_DEALERS.filter(d => d.who !== excludeWho);
-            if (!hasEzekiel) dPool = dPool.filter(d => d.rewardId !== 'void_shot');
-            if (!hasMutMeat) dPool = dPool.filter(d => d.rewardId !== 'normal_shot');
-            if (genMax < 2) dPool = dPool.filter(d => !['tentacle_shot', 'hexapod_shot'].includes(d.rewardId));
-            if (dPool.length) return dPool[Math.floor(Math.random() * dPool.length)];
+        if (allowSpecial) {
+            const roll = Math.random();
+            // Redneck visitor (~28% chance; or higher ~55% when ready to gift the Shotgun after 4 range runs!)
+            const redneckChance = (this.rangeCount >= 4 && !this.hasShotgun) ? 0.55 : 0.28;
+            if (roll < redneckChance) {
+                const rPool = REDNECKS.filter(r => r.who !== excludeWho);
+                if (rPool.length) {
+                    const rn = rPool[Math.floor(Math.random() * rPool.length)];
+                    if (this.rangeCount >= 4 && !this.hasShotgun) {
+                        return { ...rn, isShotgunOffer: true, req: 'OFFERS SHOTGUN!' };
+                    }
+                    return rn;
+                }
+            } else if (roll < redneckChance + 0.26) {
+                // Rare Mutation Dealer (demands Meat + Gold for an Injection!)
+                let dPool = RARE_DEALERS.filter(d => d.who !== excludeWho);
+                if (!hasEzekiel) dPool = dPool.filter(d => d.rewardId !== 'void_shot');
+                if (!hasMutMeat) dPool = dPool.filter(d => d.rewardId !== 'normal_shot');
+                if (genMax < 2) dPool = dPool.filter(d => !['tentacle_shot', 'hexapod_shot'].includes(d.rewardId));
+                if (dPool.length) return dPool[Math.floor(Math.random() * dPool.length)];
+            }
         }
 
         let pool = MEAT_BUYERS.filter(o => o.who !== excludeWho);
@@ -214,7 +251,8 @@ class PS1GoatPastureGame {
 
     rollStorefrontPair() {
         const first = this.rollOrder(null, true);
-        const second = this.rollOrder(first.who, !first.isDealer);
+        const isFirstSpecial = !!(first.isDealer || first.isRedneck);
+        const second = this.rollOrder(first.who, !isFirstSpecial);
         return [first, second];
     }
 
@@ -234,6 +272,8 @@ class PS1GoatPastureGame {
                     this.parentAId = d.parentAId || this.goats[0].id;
                     this.parentBId = d.parentBId || (this.goats[1] ? this.goats[1].id : this.goats[0].id);
                     this.coins = typeof d.coins === 'number' ? d.coins : 40;
+                    this.rangeCount = typeof d.rangeCount === 'number' ? d.rangeCount : 0;
+                    this.hasShotgun = !!d.hasShotgun;
                     if (d.inventory) this.inventory = { ...this.inventory, ...d.inventory };
                     if (Array.isArray(d.discovered)) this.discovered = new Set(d.discovered);
                     return;
@@ -243,6 +283,8 @@ class PS1GoatPastureGame {
         this.goats = createStarterGoats();
         this.fridge = [];
         this.selectedMeatId = null;
+        this.rangeCount = 0;
+        this.hasShotgun = false;
         this.penWalls = this.defaultPenWalls();
         this.ensureSlots();
         this.ensurePenState();
@@ -459,6 +501,8 @@ class PS1GoatPastureGame {
                 parentAId: this.parentAId,
                 parentBId: this.parentBId,
                 coins: this.coins,
+                rangeCount: this.rangeCount,
+                hasShotgun: this.hasShotgun,
                 inventory: this.inventory,
                 discovered: Array.from(this.discovered)
             }));
@@ -484,6 +528,23 @@ class PS1GoatPastureGame {
         };
     }
 
+    addBullseyePaintAt(pt) {
+        const rg = this.rangeGame;
+        if (!rg || rg.phase !== 'paint') return;
+        if (pt.x < 30 || pt.x > 290 || pt.y < 118 || pt.y > 350) return;
+        // Convert screen (x, y) on the centered 196-scale 3D goat to goat-local (z, y)
+        const gz = -(pt.x - 160) / 56;
+        const gy = -(pt.y - 238) / 56;
+        if (Math.abs(gz) > 1.35 || Math.abs(gy) > 1.15) return;
+        const last = rg.bullseyePts[rg.bullseyePts.length - 1];
+        if (!last || Math.hypot(gz - last.z, gy - last.y) >= 0.05) {
+            if (rg.bullseyePts.length < 48) {
+                rg.bullseyePts.push({ z: gz, y: gy });
+                this.audio.playPaint();
+            }
+        }
+    }
+
     bindPointer() {
         let draggingStage = false;
         let downX = 0, downY = 0, lastX = 0, lastY = 0;
@@ -500,6 +561,22 @@ class PS1GoatPastureGame {
             downY = lastY = pt.y;
             this.canvas.setPointerCapture(e.pointerId);
 
+            if (this.rangeGame) {
+                const rg = this.rangeGame;
+                if (rg.phase === 'paint' && pt.y >= 118 && pt.y <= 350 && pt.x >= 30 && pt.x <= 290) {
+                    rg.painting = true;
+                    this.addBullseyePaintAt(pt);
+                    return;
+                }
+                if (rg.phase === 'aim') {
+                    rg.aiming = true;
+                    rg.targetX = pt.x;
+                    rg.targetY = pt.y;
+                    return;
+                }
+                return;
+            }
+
             if (this.butcherGame && !this.butcherGame.done) {
                 const bg = this.butcherGame;
                 // Allow CANCEL button tap before first cut (y >= 384)
@@ -511,7 +588,7 @@ class PS1GoatPastureGame {
                 return;
             }
 
-            if (this.pendingKids || this.confirmRestart || this.butcherGame) return;
+            if (this.pendingKids || this.confirmRestart || this.butcherGame || this.butcherChoice || this.rangeGame) return;
 
             if (pt.y >= 22 && pt.y <= 246) {
                 draggingStage = true;
@@ -540,6 +617,19 @@ class PS1GoatPastureGame {
 
         this.canvas.addEventListener('pointermove', (e) => {
             const pt = this.canvasCoords(e);
+            if (this.rangeGame) {
+                const rg = this.rangeGame;
+                if (rg.phase === 'paint' && rg.painting) {
+                    this.addBullseyePaintAt(pt);
+                    return;
+                }
+                if (rg.phase === 'aim' && rg.aiming) {
+                    rg.targetX = pt.x;
+                    rg.targetY = pt.y;
+                    return;
+                }
+                return;
+            }
             if (this.butcherGame && this.butcherGame.slicing && !this.butcherGame.done) {
                 const bg = this.butcherGame;
                 bg.cleaverX = pt.x;
@@ -623,6 +713,19 @@ class PS1GoatPastureGame {
             const pt = this.canvasCoords(e);
             const moved = Math.hypot(pt.x - downX, pt.y - downY);
             draggingStage = false;
+
+            if (this.rangeGame) {
+                const rg = this.rangeGame;
+                if (rg.phase === 'paint' && rg.painting) {
+                    rg.painting = false;
+                    return;
+                }
+                if (rg.phase === 'aim' && rg.aiming) {
+                    rg.aiming = false;
+                    this.fireShotgun();
+                    return;
+                }
+            }
 
             if (this.butcherGame && this.butcherGame.slicing) {
                 const bg = this.butcherGame;
@@ -1037,13 +1140,202 @@ class PS1GoatPastureGame {
         this.saveState();
     }
 
+    openButcherOrChoice() {
+        const g = this.getSelected();
+        if (g.dead) { this.showToast('GOAT ALREADY PASSED - CLEAR PEN'); return; }
+        if (g.locked) { this.showToast('GOAT IS LOCKED! UNLOCK FIRST'); return; }
+        if (this.goats.length <= 2) { this.showToast('KEEP AT LEAST 2 GOATS!'); return; }
+        if (this.fridge.length >= MAX_FRIDGE) { this.showToast('FRIDGE FULL (12/12) - SELL MEAT IN SHOP!'); return; }
+        if (this.hasShotgun) {
+            this.butcherChoice = true;
+            this.audio.playClick();
+        } else {
+            this.startButcherMinigame();
+        }
+    }
+
+    startRedneckRange(orderIdx) {
+        const ord = this.orders[orderIdx];
+        if (!ord || !ord.isRedneck) return;
+        if (ord.isShotgunOffer) {
+            this.hasShotgun = true;
+            this.activeOrderIdx = orderIdx;
+            this.npcHappyTimer = 1.8;
+            const other = this.orders[1 - orderIdx];
+            this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
+            this.audio.playTonic();
+            this.showToast('SHOTGUN UNLOCKED! USE WHEN BUTCHERING!');
+            this.saveState();
+            return;
+        }
+        const avail = this.goats.filter(g => !g.dead && !g.locked);
+        if (this.goats.length <= 2 || !avail.length) {
+            this.showToast('NEED 3+ UNLOCKED GOATS FOR THE RANGE!');
+            return;
+        }
+        if (this.fridge.length >= MAX_FRIDGE) {
+            this.showToast('FRIDGE FULL (12/12) - SELL MEAT FIRST!');
+            return;
+        }
+        this.rangeGame = {
+            phase: 'pick',
+            orderIdx,
+            redneck: ord,
+            fromButcher: false,
+            goat: null,
+            bullseyePts: [],
+            painting: false
+        };
+        this.audio.playClick();
+    }
+
+    startButcherRange(goat) {
+        this.butcherChoice = false;
+        this.rangeGame = {
+            phase: 'paint',
+            orderIdx: -1,
+            redneck: null,
+            fromButcher: true,
+            goat,
+            bullseyePts: [],
+            painting: false
+        };
+        this.audio.playClick();
+    }
+
+    enterRangeAim() {
+        const rg = this.rangeGame;
+        if (!rg || !rg.goat) return;
+        if (rg.bullseyePts.length === 0) {
+            this.showToast('DRAW A RED BULLSEYE ON THE GOAT FIRST!');
+            return;
+        }
+        rg.phase = 'aim';
+        rg.timer = 7.0;
+        rg.aiming = false;
+        rg.aimX = 160;
+        rg.aimY = 224;
+        rg.targetX = 160;
+        rg.targetY = 224;
+        rg.vx = 0;
+        rg.vy = 0;
+        rg.goatX = 70 + Math.random() * 180;
+        rg.goatY = 226;
+        rg.goatVx = (Math.random() < 0.5 ? -1 : 1) * (68 + Math.random() * 44);
+        rg.dirTimer = 0.45 + Math.random() * 0.65;
+        rg.walkPhase = 0;
+        rg.pellets = [];
+        rg.smoke = [];
+        rg.flash = 0;
+        rg.recoil = 0;
+        rg.hits = 0;
+        rg.bullseyeHit = false;
+        this.audio.playClick();
+    }
+
+    fireShotgun() {
+        const rg = this.rangeGame;
+        if (!rg || rg.phase !== 'aim') return;
+        rg.phase = 'result';
+        rg.aiming = false;
+        rg.flash = 0.22;
+        rg.recoil = 1.0;
+        this.audio.playShotgun();
+
+        // Fire 5 pellets with low bloom around the front bead sight!
+        const spreadR = 13;
+        rg.pellets = [];
+        let hits = 0;
+        let bullseyeHit = false;
+        for (let i = 0; i < 5; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = Math.sqrt(Math.random()) * spreadR;
+            const px = rg.aimX + Math.cos(ang) * rad;
+            const py = rg.aimY + Math.sin(ang) * rad;
+            const dx = px - rg.goatX;
+            const dy = py - (rg.goatY - 8);
+            const hit = Math.abs(dx) <= 22 && Math.abs(dy) <= 18;
+            if (hit) {
+                hits++;
+                if (Math.hypot(dx, dy) <= 10) bullseyeHit = true;
+            }
+            rg.pellets.push({ x: px, y: py, hit });
+        }
+        rg.hits = hits;
+        rg.bullseyeHit = bullseyeHit;
+
+        // Muzzle smoke puffs
+        for (let i = 0; i < 12; i++) {
+            rg.smoke.push({
+                x: rg.aimX + (Math.random() - 0.5) * 20,
+                y: rg.aimY + 12 + (Math.random() - 0.5) * 14,
+                vx: (Math.random() - 0.5) * 34,
+                vy: -18 - Math.random() * 26,
+                r: 4 + Math.random() * 6,
+                life: 0.75 + Math.random() * 0.4
+            });
+        }
+    }
+
+    finishRangeResult() {
+        const rg = this.rangeGame;
+        if (!rg || rg.phase !== 'result') return;
+        const hit = rg.hits > 0;
+        const g = rg.goat;
+        const redneck = rg.redneck;
+        const orderIdx = rg.orderIdx;
+        this.rangeGame = null;
+
+        this.rangeCount = (this.rangeCount || 0) + 1;
+
+        if (hit && g) {
+            const meat = createMincedMeatCut(g, rg.bullseyeHit);
+            if (this.fridge.length < MAX_FRIDGE) {
+                this.fridge.push(meat);
+                this.selectedMeatId = meat.id;
+            }
+            this.goats = this.goats.filter(x => x.id !== g.id);
+            this.selectedId = this.goats[0].id;
+            this.ensureDistinctParents();
+            if (redneck) {
+                this.coins += redneck.pay;
+                this.npcHappyTimer = 1.6;
+                if (orderIdx >= 0 && this.orders[orderIdx]) {
+                    const other = this.orders[1 - orderIdx];
+                    this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
+                }
+                this.audio.playCoin();
+                this.showToast(`MINCED (LEADED) STORED! +${redneck.pay}G`);
+            } else {
+                this.audio.playCoin();
+                this.showToast('FRIDGED MINCED (LEADED) MEAT!');
+            }
+        } else {
+            if (redneck && orderIdx >= 0 && this.orders[orderIdx]) {
+                const other = this.orders[1 - orderIdx];
+                this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
+            }
+            this.showToast('MISSED! GOAT RAN BACK TO PEN!');
+        }
+
+        if (this.rangeCount === 4 && !this.hasShotgun) {
+            this.showToast('REDNECKS NOW OFFER A SHOTGUN IN SHOP!');
+            this.orders = this.rollStorefrontPair();
+        }
+        this.saveState();
+    }
+
     sellToOrder(orderIdx) {
+        const ord = this.orders[orderIdx];
+        if (ord && ord.isRedneck) {
+            this.startRedneckRange(orderIdx);
+            return;
+        }
         const meat = this.getSelectedMeat();
         if (!meat) {
             this.showToast('FRIDGE EMPTY! BUTCHER A GOAT IN BARN');
             return;
         }
-        const ord = this.orders[orderIdx];
         const matched = ord.match(meat);
 
         if (ord.isDealer) {
@@ -1063,7 +1355,7 @@ class PS1GoatPastureGame {
             this.activeOrderIdx = orderIdx;
             this.npcHappyTimer = 1.6;
             const other = this.orders[1 - orderIdx];
-            this.orders[orderIdx] = this.rollOrder(other.who, !other.isDealer);
+            this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
             this.audio.playTonic();
             this.showToast(`TRADED FOR +1 ${ord.rewardShort}!`);
             this.saveState();
@@ -1078,7 +1370,7 @@ class PS1GoatPastureGame {
         this.activeOrderIdx = orderIdx;
         this.npcHappyTimer = 1.4;
         const other = this.orders[1 - orderIdx];
-        this.orders[orderIdx] = this.rollOrder(other.who, !other.isDealer);
+        this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
         this.audio.playCoin();
         this.showToast(matched ? `${ord.who} LOVED IT! +${earned}G` : `SOLD MEAT FOR +${earned}G`);
         this.saveState();
@@ -1099,6 +1391,8 @@ class PS1GoatPastureGame {
         this.goats = createStarterGoats();
         this.fridge = [];
         this.selectedMeatId = null;
+        this.rangeCount = 0;
+        this.hasShotgun = false;
         this.ensureSlots();
         this.ensurePenState();
         this.selectedId = this.goats[0].id;
@@ -1118,6 +1412,8 @@ class PS1GoatPastureGame {
         this.pendingKids = null;
         this.confirmRestart = false;
         this.butcherGame = null;
+        this.butcherChoice = false;
+        this.rangeGame = null;
         this.dragGoatId = null;
         this.dragMoved = false;
         this.wallDrawAction = null;
@@ -1373,7 +1669,51 @@ class PS1GoatPastureGame {
                 if (p.life <= 0) pts.splice(i, 1);
             }
         }
-        if (this.autoSpin && !this.pendingKids && !this.butcherGame) this.rotY += dt * 0.34;
+        if (this.rangeGame) {
+            const rg = this.rangeGame;
+            if (rg.phase === 'aim') {
+                // Countdown 7.0s timer -> auto-fires when elapsed!
+                rg.timer = Math.max(0, rg.timer - dt);
+                if (rg.timer <= 0) {
+                    this.fireShotgun();
+                } else {
+                    // Goat sprints randomly along the horizon!
+                    rg.dirTimer -= dt;
+                    if (rg.dirTimer <= 0) {
+                        const spd = 62 + Math.random() * 68;
+                        rg.goatVx = (Math.random() < 0.5 ? -1 : 1) * spd;
+                        rg.dirTimer = 0.35 + Math.random() * 0.70;
+                    }
+                    rg.goatX += rg.goatVx * dt;
+                    if (rg.goatX < 46) { rg.goatX = 46; rg.goatVx = Math.abs(rg.goatVx); }
+                    if (rg.goatX > 274) { rg.goatX = 274; rg.goatVx = -Math.abs(rg.goatVx); }
+                    rg.walkPhase += dt * (Math.abs(rg.goatVx) * 0.16);
+                    rg.goatY = 226 - Math.abs(Math.sin(rg.walkPhase)) * 5;
+
+                    // Slippery shotgun momentum physics (follows pointer with inertia & slight overshoot!)
+                    const accel = 26;
+                    rg.vx += (rg.targetX - rg.aimX) * accel * dt;
+                    rg.vy += (rg.targetY - rg.aimY) * accel * dt;
+                    const damp = Math.pow(0.08, dt);
+                    rg.vx *= damp;
+                    rg.vy *= damp;
+                    rg.aimX = Math.max(24, Math.min(296, rg.aimX + rg.vx * dt));
+                    rg.aimY = Math.max(126, Math.min(320, rg.aimY + rg.vy * dt));
+                }
+            } else if (rg.phase === 'result') {
+                if (rg.flash > 0) rg.flash = Math.max(0, rg.flash - dt);
+                if (rg.recoil > 0) rg.recoil = Math.max(0, rg.recoil - dt * 3.8);
+                for (let i = rg.smoke.length - 1; i >= 0; i--) {
+                    const sm = rg.smoke[i];
+                    sm.x += sm.vx * dt;
+                    sm.y += sm.vy * dt;
+                    sm.r += dt * 7;
+                    sm.life -= dt;
+                    if (sm.life <= 0) rg.smoke.splice(i, 1);
+                }
+            }
+        }
+        if (this.autoSpin && !this.pendingKids && !this.butcherGame && !this.rangeGame) this.rotY += dt * 0.34;
 
         this.renderFrame();
         requestAnimationFrame((t) => this.loop(t));
@@ -1412,12 +1752,17 @@ class PS1GoatPastureGame {
         if (this.tab === 'shop' && activeOrd) {
             const selMeat = this.getSelectedMeat();
             const isMatch = activeOrd.match(selMeat);
-            const borderCol = activeOrd.isDealer ? (activeOrd.color || '#c98aff') : (isMatch ? '#78d4a2' : '#e6c982');
-            drawPS1Box(ctx, 162, 46, 152, 30, activeOrd.isDealer ? '#261830' : '#1f1914', borderCol);
-            const titleTxt = activeOrd.isDealer ? `DEALER: ${activeOrd.who.slice(0, 11)}` : activeOrd.who;
-            drawPixelText(ctx, titleTxt, 238, 50, activeOrd.isDealer ? borderCol : '#ffd66b', 1, 'center');
-            const subTxt = activeOrd.isDealer ? `OFFERS ${activeOrd.rewardShort}` : activeOrd.req;
-            drawPixelText(ctx, subTxt, 238, 62, isMatch ? '#78d4a2' : '#efe7d6', 1, 'center');
+            const borderCol = (activeOrd.isDealer || activeOrd.isRedneck) ? (activeOrd.color || '#c98aff') : (isMatch ? '#78d4a2' : '#e6c982');
+            const bgCol = activeOrd.isDealer ? '#261830' : (activeOrd.isRedneck ? '#2e1d15' : '#1f1914');
+            drawPS1Box(ctx, 162, 46, 152, 30, bgCol, borderCol);
+            const titleTxt = activeOrd.isDealer
+                ? `DEALER: ${activeOrd.who.slice(0, 11)}`
+                : (activeOrd.isRedneck ? `RANGE: ${activeOrd.who.slice(0, 11)}` : activeOrd.who);
+            drawPixelText(ctx, titleTxt, 238, 50, (activeOrd.isDealer || activeOrd.isRedneck) ? borderCol : '#ffd66b', 1, 'center');
+            const subTxt = activeOrd.isDealer
+                ? `OFFERS ${activeOrd.rewardShort}`
+                : (activeOrd.isShotgunOffer ? 'OFFERS SHOTGUN!' : activeOrd.req);
+            drawPixelText(ctx, subTxt, 238, 62, (isMatch || activeOrd.isRedneck) ? '#78d4a2' : '#efe7d6', 1, 'center');
             this.addHit(162, 46, 152, 140, () => {
                 this.activeOrderIdx = 1 - this.activeOrderIdx;
                 this.npcTalkTimer = 2.4;
@@ -1441,14 +1786,13 @@ class PS1GoatPastureGame {
             }
         }
 
-        // Goat Nameplate, Gender & Archetype Badge
+        // Goat Nameplate, Gender & Tier Badge
         const tier = getTier(sel.gen);
         const gtype = GOAT_TYPES[sel.dna.goatType] || GOAT_TYPES.dairy;
         const gsex = GENDERS[sel.dna.gender] || GENDERS.doe;
         drawPixelText(ctx, sel.dead ? `${sel.name} (GONE)` : `${sel.name} (${gsex.short})`, 8, 27, sel.dead ? '#e86a6a' : '#fff7e0');
-        drawPixelText(ctx, `${gsex.label} ${gtype.label} - ${sel.latin}`, 8, 37, gsex.color);
+        drawPixelText(ctx, `${gsex.label} ${gtype.label}`, 8, 37, gsex.color);
         drawPixelText(ctx, `GEN ${sel.gen} ${tier.name}`, W - 8, 27, tier.color, 1, 'right');
-        drawPixelText(ctx, `VAL ${getGoatValue(sel)}G`, W - 8, 37, '#ffd66b', 1, 'right');
 
         // Compact Care Bars at bottom of 3D Stage (Hay Fullness + Billy Treats/Growth)
         if (!sel.dead) {
@@ -1459,7 +1803,6 @@ class PS1GoatPastureGame {
             drawPS1Box(ctx, 6, 224, 96, 16, '#1a1511', '#6e5e4d');
             ctx.fillStyle = fullCol;
             ctx.fillRect(9, 227, Math.floor(90 * (full / 100)), 10);
-            // Safe-zone MAX HAY bloat-limit tick mark!
             const limX = 9 + Math.floor(90 * (lim / 100));
             ctx.fillStyle = '#ff6b6b';
             ctx.fillRect(limX, 225, 2, 14);
@@ -1506,12 +1849,14 @@ class PS1GoatPastureGame {
 
         if (this.tab === 'barn') this.renderBarnTab(ctx, sel);
         else if (this.tab === 'pen') this.renderPenTab(ctx);
-        else if (this.tab === 'shop') this.renderShopTab(ctx, sel);
+        else if (this.tab === 'shop') this.renderShopTab(ctx);
         else if (this.tab === 'dna') this.renderDnaTab(ctx, sel);
 
-        // 5. KIDS, BUTCHER MINIGAME & RESTART MODALS
+        // 5. MODALS (KIDS, BUTCHER CHOICE, BUTCHER BLOCK, SHOOTING RANGE, RESTART)
         if (this.pendingKids) this.renderKidsModal(ctx);
+        if (this.butcherChoice) this.renderButcherChoiceModal(ctx);
         if (this.butcherGame) this.renderButcherMinigame(ctx);
+        if (this.rangeGame) this.renderRangeGame(ctx);
         if (this.confirmRestart) this.renderRestartModal(ctx);
 
         // 6. TOAST
@@ -1525,54 +1870,54 @@ class PS1GoatPastureGame {
     }
 
     renderBarnTab(ctx, sel) {
-        // Row 1: Care & Butcher Buttons (y: 278..304)
+        // Row 1: Only currently relevant action buttons (zero unused placeholders!)
         if (sel.dead) {
             drawPS1Button(ctx, 8, 278, W - 16, 26, 'CLEAR PASSED GOAT', { bg: '#5c2424', hi: '#e86a6a' });
             this.addHit(8, 278, W - 16, 26, () => this.clearDeadGoat());
         } else {
-            drawPS1Button(ctx, 8, 278, 52, 26, 'HAY', { bg: '#3e4722', hi: '#c9d96e' });
-            this.addHit(8, 278, 52, 26, () => this.feedHaySelected());
-
+            const btns = [
+                { label: 'HAY', bg: '#3e4722', hi: '#c9d96e', fn: () => this.feedHaySelected() }
+            ];
             if (sel.dna.goatType === 'billy') {
                 const cans = this.inventory.tin_cans || 0;
-                drawPS1Button(ctx, 63, 278, 62, 26, `CANS X${cans}`, { bg: '#4f2929', hi: '#e88b6a', disabled: cans <= 0 });
-                this.addHit(63, 278, 62, 26, () => this.feedTreatsSelected());
-            } else {
-                const comp = this.computePenComponents();
-                const adj = this.getAdjacencyBonuses(sel, comp);
-                const bonusTxt = adj.growthBoost ? '+SPD' : (adj.calmsBilly ? 'CLOVER' : 'HERD');
-                drawPS1Box(ctx, 63, 278, 62, 26, '#1b1612', adj.growthBoost ? '#78d4a2' : '#42382e');
-                drawPixelText(ctx, bonusTxt, 94, 288, adj.growthBoost ? '#78d4a2' : '#857b6a', 1, 'center');
+                btns.push({ label: `CANS X${cans}`, bg: '#4f2929', hi: '#e88b6a', disabled: cans <= 0, fn: () => this.feedTreatsSelected() });
             }
-
             const milkCount = this.inventory.growth_milk || 0;
-            drawPS1Button(ctx, 128, 278, 62, 26, `MILK X${milkCount}`, {
-                bg: '#24402d', hi: '#78d4a2', disabled: milkCount <= 0 || sel.growth >= 0.99
-            });
-            this.addHit(128, 278, 62, 26, () => this.useGrowthMilk());
-
-            drawPS1Button(ctx, 193, 278, 62, 26, 'BUTCHER', {
+            if (sel.growth < 0.99 && milkCount > 0) {
+                btns.push({ label: `MILK X${milkCount}`, bg: '#24402d', hi: '#78d4a2', fn: () => this.useGrowthMilk() });
+            }
+            btns.push({
+                label: this.hasShotgun ? 'BUTCHER*' : 'BUTCHER',
                 bg: '#592020', hi: '#e86a6a', textCol: '#ffd8d8',
-                disabled: !!sel.locked || this.goats.length <= 2
+                disabled: !!sel.locked || this.goats.length <= 2,
+                fn: () => this.openButcherOrChoice()
             });
-            this.addHit(193, 278, 62, 26, () => this.startButcherMinigame());
-
-            drawPS1Button(ctx, 258, 278, 54, 26, sel.locked ? '*LOCK' : 'LOCK', {
+            btns.push({
+                label: sel.locked ? '*LOCK' : 'LOCK',
                 bg: sel.locked ? '#5c491e' : '#2b241d',
                 hi: sel.locked ? '#ffd66b' : '#6e5e4d',
-                textCol: sel.locked ? '#ffd66b' : '#bfb49d'
+                textCol: sel.locked ? '#ffd66b' : '#bfb49d',
+                fn: () => {
+                    sel.locked = !sel.locked;
+                    this.audio.playClick();
+                    this.showToast(sel.locked ? 'LOCKED (SAFE FROM BUTCHER)' : 'UNLOCKED');
+                    this.saveState();
+                }
             });
-            this.addHit(258, 278, 54, 26, () => {
-                sel.locked = !sel.locked;
-                this.audio.playClick();
-                this.showToast(sel.locked ? 'LOCKED (SAFE FROM SALE/BUTCHER)' : 'UNLOCKED');
-                this.saveState();
+
+            const gap = 4;
+            const bw = Math.floor((W - 16 - gap * (btns.length - 1)) / btns.length);
+            btns.forEach((b, i) => {
+                const bx = 8 + i * (bw + gap);
+                const w = (i === btns.length - 1) ? (W - 8 - bx) : bw;
+                drawPS1Button(ctx, bx, 278, w, 26, b.label, b);
+                this.addHit(bx, 278, w, 26, b.fn);
             });
         }
 
         // Row 2: Breeding Pairing Table (ONLY M + F can breed!)
-        drawPS1Box(ctx, 8, 310, W - 16, 126, '#1b1612', '#5c4e40');
-        drawPixelText(ctx, 'BREEDING PAIR (BUCK M + DOE F ONLY)', 15, 317, '#e6c982');
+        drawPS1Box(ctx, 8, 312, W - 16, 102, '#1b1612', '#5c4e40');
+        drawPixelText(ctx, 'BREEDING PAIR (BUCK M + DOE F)', 15, 319, '#e6c982');
 
         const gA = this.getGoat(this.parentAId);
         const gB = this.getGoat(this.parentBId);
@@ -1580,57 +1925,49 @@ class PS1GoatPastureGame {
         const sB = GENDERS[gB.dna.gender] || GENDERS.doe;
         const pairValidSex = gA.dna.gender !== gB.dna.gender;
 
-        drawPS1Box(ctx, 15, 330, 136, 40, '#26211a', sA.color);
-        drawPixelText(ctx, `A:${gA.name.slice(0, 11)}(${sA.short})`, 21, 336, sA.color);
-        drawPixelText(ctx, gA.dead ? 'GONE' : (gA.growth >= 0.99 ? `GEN ${gA.gen} READY` : `KID ${Math.floor(gA.growth * 100)}%`), 21, 348, gA.growth >= 0.99 && !gA.dead ? '#d8ceb4' : '#ff94b2');
-        drawPixelText(ctx, '[PICK IN PEN]', 21, 359, '#82bf75');
-        this.addHit(15, 330, 136, 40, () => {
+        drawPS1Box(ctx, 15, 333, 136, 40, '#26211a', sA.color);
+        drawPixelText(ctx, `A:${gA.name.slice(0, 11)}(${sA.short})`, 21, 339, sA.color);
+        drawPixelText(ctx, gA.dead ? 'GONE' : (gA.growth >= 0.99 ? `GEN ${gA.gen} READY` : `KID ${Math.floor(gA.growth * 100)}%`), 21, 351, gA.growth >= 0.99 && !gA.dead ? '#d8ceb4' : '#ff94b2');
+        drawPixelText(ctx, '[PICK IN PEN]', 21, 362, '#82bf75');
+        this.addHit(15, 333, 136, 40, () => {
             this.tab = 'pen';
             this.penMode = 'pickA';
             this.audio.playClick();
             this.showToast('TAP ANY GOAT IN PEN FOR PARENT A');
         });
 
-        drawPixelText(ctx, pairValidSex ? 'X' : '!', 160, 346, pairValidSex ? '#78d4a2' : '#ff6b6b', 1, 'center');
+        drawPixelText(ctx, pairValidSex ? 'X' : '!', 160, 349, pairValidSex ? '#78d4a2' : '#ff6b6b', 1, 'center');
 
-        drawPS1Box(ctx, 169, 330, 136, 40, '#26211a', sB.color);
-        drawPixelText(ctx, `B:${gB.name.slice(0, 11)}(${sB.short})`, 175, 336, sB.color);
-        drawPixelText(ctx, gB.dead ? 'GONE' : (gB.growth >= 0.99 ? `GEN ${gB.gen} READY` : `KID ${Math.floor(gB.growth * 100)}%`), 175, 348, gB.growth >= 0.99 && !gB.dead ? '#d8ceb4' : '#ff94b2');
-        drawPixelText(ctx, '[PICK IN PEN]', 175, 359, '#cf7ea8');
-        this.addHit(169, 330, 136, 40, () => {
+        drawPS1Box(ctx, 169, 333, 136, 40, '#26211a', sB.color);
+        drawPixelText(ctx, `B:${gB.name.slice(0, 11)}(${sB.short})`, 175, 339, sB.color);
+        drawPixelText(ctx, gB.dead ? 'GONE' : (gB.growth >= 0.99 ? `GEN ${gB.gen} READY` : `KID ${Math.floor(gB.growth * 100)}%`), 175, 351, gB.growth >= 0.99 && !gB.dead ? '#d8ceb4' : '#ff94b2');
+        drawPixelText(ctx, '[PICK IN PEN]', 175, 362, '#cf7ea8');
+        this.addHit(169, 333, 136, 40, () => {
             this.tab = 'pen';
             this.penMode = 'pickB';
             this.audio.playClick();
             this.showToast('TAP ANY GOAT IN PEN FOR PARENT B');
         });
 
-        // Full-width Mutation Injection Selector (Offspring sex is always random 50/50!)
+        // Full-width Mutation Injection Selector
         const curTonicObj = INJECTIONS.find(s => s.id === this.selectedBreedTonic);
         const ownedInjCount = INJECTIONS.reduce((acc, s) => acc + (this.inventory[s.id] || 0), 0);
         const tonicLabel = curTonicObj
             ? `INJECT: ${curTonicObj.name} (X${this.inventory[curTonicObj.id] || 0})`
             : (ownedInjCount > 0 ? `INJECTION: NONE (${ownedInjCount} OWNED)` : 'INJECTION: NONE (RARE DEALERS)');
-        drawPS1Button(ctx, 15, 378, 290, 22, tonicLabel, {
+        drawPS1Button(ctx, 15, 381, 290, 24, tonicLabel, {
             bg: curTonicObj ? '#332440' : '#26201a',
             hi: curTonicObj ? curTonicObj.color : '#6e5e4d',
             textCol: curTonicObj ? curTonicObj.color : '#bfb49d'
         });
-        this.addHit(15, 378, 290, 22, () => this.cycleBreedTonic());
-
-        const gTypeInfo = GOAT_TYPES[sel.dna.goatType] || GOAT_TYPES.dairy;
-        const gSexInfo = GENDERS[sel.dna.gender] || GENDERS.doe;
-        drawPixelText(ctx, `${gSexInfo.label}: ${gSexInfo.bonus}`, 160, 408, gSexInfo.color, 1, 'center');
-        drawPixelText(ctx, `${gTypeInfo.label} - STAMINA:${Math.round((sel.dna.stamina ?? 0.45) * 100)}% MAX HAY:${sel.dna.bloatLimit || 92}%`, 160, 421, '#a79e8c', 1, 'center');
+        this.addHit(15, 381, 290, 24, () => this.cycleBreedTonic());
 
         // Big BREED GOATS Button (requires 1 Buck M + 1 Doe F!)
         const canBreed = gA.id !== gB.id && pairValidSex && !gA.dead && !gB.dead && gA.growth >= 0.99 && gB.growth >= 0.99 && this.goats.length < MAX_PEN;
-        drawPS1Button(ctx, 8, 444, W - 16, 36, pairValidSex ? 'BREED GOATS (M + F)' : 'NEED 1 BUCK (M) & 1 DOE (F)', {
+        drawPS1Button(ctx, 8, 424, W - 16, 40, pairValidSex ? 'BREED GOATS (M + F)' : 'NEED 1 BUCK (M) & 1 DOE (F)', {
             bg: '#8a5919', hi: '#ffd66b', textCol: '#fff7e0', disabled: !canBreed
         });
-        this.addHit(8, 444, W - 16, 36, () => this.startBreed());
-
-        drawPixelText(ctx, 'DRAG GOATS OR DRAW WALLS IN THE GRID PEN!', 160, 492, '#998e7a', 1, 'center');
-        drawPixelText(ctx, 'BUCKS & DOES AUTO-BREED WHEN PENNED TOGETHER', 160, 504, '#7d7464', 1, 'center');
+        this.addHit(8, 424, W - 16, 40, () => this.startBreed());
     }
 
     // =========================================================================
@@ -1925,12 +2262,12 @@ class PS1GoatPastureGame {
     }
 
     // =========================================================================
-    // STOREFRONT TAB (Meat Buyers, Rare Mutation Dealers & 12-Slot Meat Fridge)
+    // STOREFRONT TAB (Meat Buyers, Rare Dealers, Rednecks & 12-Slot Meat Fridge)
     // =========================================================================
     renderShopTab(ctx) {
         const selMeat = this.getSelectedMeat();
 
-        drawPixelText(ctx, 'MEAT STOREFRONT (NO BUYING)', 8, 276, '#e6c982');
+        drawPixelText(ctx, 'MEAT STOREFRONT', 8, 276, '#e6c982');
         drawPS1Button(ctx, 252, 273, 60, 14, 'NEXT', { bg: '#362d24', hi: '#8a7964' });
         this.addHit(252, 273, 60, 14, () => {
             this.orders = this.rollStorefrontPair();
@@ -1945,7 +2282,32 @@ class PS1GoatPastureGame {
             const matched = ord.match(selMeat);
             const isSelOrd = this.activeOrderIdx === idx;
 
-            if (ord.isDealer) {
+            if (ord.isRedneck) {
+                // REDNECK: Buys a live goat for the Shooting Range, or offers a Shotgun after 4 runs!
+                const isGift = !!ord.isShotgunOffer;
+                const canRange = isGift || (this.goats.length > 2 && this.fridge.length < MAX_FRIDGE);
+                drawPS1Box(ctx, ox, oy, ow, oh, isGift ? '#382a16' : '#2e1d15', isSelOrd ? '#ffd66b' : ord.color);
+                drawPixelText(ctx, `RANGE:${ord.who.slice(0, 10)}`, ox + 5, oy + 5, ord.color);
+                if (isGift) {
+                    drawPixelText(ctx, '4 RUNS DONE!', ox + 5, oy + 16, '#78d4a2');
+                    drawPixelText(ctx, 'FREE SHOTGUN!', ox + 5, oy + 27, '#ffd66b');
+                } else {
+                    drawPixelText(ctx, 'SHOOTING RANGE', ox + 5, oy + 16, '#ffd66b');
+                    drawPixelText(ctx, `+${ord.pay}G + MINCED`, ox + 5, oy + 27, '#d8ceb4');
+                }
+                this.addHit(ox, oy, ow, 38, () => {
+                    this.activeOrderIdx = idx;
+                    this.npcTalkTimer = 2.4;
+                    this.audio.playClick();
+                });
+                drawPS1Button(ctx, ox + 5, oy + 41, ow - 10, 22, isGift ? 'CLAIM SHOTGUN!' : 'PICK GOAT', {
+                    bg: isGift ? '#6b4914' : '#5e2c1a',
+                    hi: isGift ? '#ffd66b' : '#e88b5a',
+                    textCol: '#fff7e0',
+                    disabled: !canRange
+                });
+                this.addHit(ox + 5, oy + 41, ow - 10, 22, () => this.sellToOrder(idx));
+            } else if (ord.isDealer) {
                 // RARE MUTATION DEALER: Demands Meat + Gold in trade for an Injection!
                 const canTrade = !!selMeat && matched && this.coins >= ord.goldCost;
                 drawPS1Box(ctx, ox, oy, ow, oh, canTrade ? '#301d3d' : '#22152b', isSelOrd ? '#ffd66b' : ord.color);
@@ -1987,14 +2349,11 @@ class PS1GoatPastureGame {
         // 12-SLOT CHILLED MEAT FRIDGE (y: 364..512)
         drawPixelText(ctx, `MEAT FRIDGE (${this.fridge.length}/${MAX_FRIDGE})`, 8, 365, '#9ee6ff');
         if (selMeat) {
-            drawPixelText(ctx, `${selMeat.cutTag} [${selMeat.grade}] ${selMeat.value}G`, W - 8, 365, selMeat.color, 1, 'right');
-        } else {
-            drawPixelText(ctx, 'BUTCHER GOATS IN BARN', W - 8, 365, '#7f99a8', 1, 'right');
+            const leadTxt = selMeat.leaded ? ' LEADED' : '';
+            drawPixelText(ctx, `${selMeat.cutTag}${leadTxt} ${selMeat.value}G`, W - 8, 365, selMeat.leaded ? '#c79ea8' : selMeat.color, 1, 'right');
         }
 
-        // Metallic chilled refrigerator casing
         drawPS1Box(ctx, 8, 378, 304, 134, '#131f27', '#6ca4bf', '#0a1116');
-        // Frosted interior steel shelves
         ctx.fillStyle = '#253b4a';
         ctx.fillRect(12, 422, 296, 2);
         ctx.fillRect(12, 464, 296, 2);
@@ -2011,37 +2370,47 @@ class PS1GoatPastureGame {
                 const isSel = selMeat && selMeat.id === meat.id;
                 drawPS1Box(ctx, fx, fy, slotW, slotH, isSel ? '#243c4d' : '#182833', isSel ? '#ffd66b' : meat.color);
 
-                // Chunky pixel-art butchered steak cut icon
-                ctx.fillStyle = '#6e1414';
-                ctx.fillRect(fx + 5, fy + 6, 18, 12);
-                ctx.fillStyle = meat.color;
-                ctx.fillRect(fx + 6, fy + 7, 16, 10);
-                // White bone marrow dot + fat marbling
-                ctx.fillStyle = '#f5ecd7';
-                ctx.fillRect(fx + 9, fy + 10, 4, 4);
-                ctx.fillStyle = '#f0b8ae';
-                ctx.fillRect(fx + 15, fy + 9, 5, 2);
+                if (meat.minced) {
+                    // Speckled minced/leaded meat pile icon with grey lead pellets!
+                    ctx.fillStyle = '#5c2c38';
+                    ctx.fillRect(fx + 5, fy + 6, 18, 12);
+                    ctx.fillStyle = '#a35262';
+                    ctx.fillRect(fx + 6, fy + 7, 16, 10);
+                    ctx.fillStyle = '#7c8794'; // lead pellet specks!
+                    ctx.fillRect(fx + 8, fy + 9, 2, 2);
+                    ctx.fillRect(fx + 14, fy + 12, 2, 2);
+                    ctx.fillRect(fx + 17, fy + 8, 2, 2);
+                } else {
+                    // Chunky pixel-art butchered steak cut icon
+                    ctx.fillStyle = '#6e1414';
+                    ctx.fillRect(fx + 5, fy + 6, 18, 12);
+                    ctx.fillStyle = meat.color;
+                    ctx.fillRect(fx + 6, fy + 7, 16, 10);
+                    ctx.fillStyle = '#f5ecd7';
+                    ctx.fillRect(fx + 9, fy + 10, 4, 4);
+                    ctx.fillStyle = '#f0b8ae';
+                    ctx.fillRect(fx + 15, fy + 9, 5, 2);
+                }
 
-                // Grade badge top-right & value
-                const gCol = meat.grade === 'S' ? '#ffd66b' : (meat.grade === 'A' ? '#78d4a2' : '#cfc4a4');
-                drawPixelText(ctx, meat.grade, fx + slotW - 5, fy + 5, gCol, 1, 'right');
+                const topTag = meat.leaded ? 'LEAD' : meat.grade;
+                const gCol = meat.leaded ? '#a7b4c4' : (meat.grade === 'S' ? '#ffd66b' : (meat.grade === 'A' ? '#78d4a2' : '#cfc4a4'));
+                drawPixelText(ctx, topTag, fx + slotW - 5, fy + 5, gCol, 1, 'right');
                 drawPixelText(ctx, `${meat.value}G`, fx + slotW - 5, fy + 15, '#ffd66b', 1, 'right');
-                drawPixelText(ctx, meat.name.slice(0, 8), fx + 5, fy + 26, '#e6f4ff');
+                drawPixelText(ctx, meat.minced ? 'MINCED' : meat.name.slice(0, 8), fx + 5, fy + 26, meat.leaded ? '#d9b8c2' : '#e6f4ff');
 
                 this.addHit(fx, fy, slotW, slotH, () => {
                     this.selectedMeatId = meat.id;
                     this.audio.playClick();
                 });
             } else {
-                drawPS1Box(ctx, fx, fy, slotW, slotH, '#0e171e', '#223644');
-                drawPixelText(ctx, 'EMPTY', fx + slotW / 2, fy + 15, '#2f4959', 1, 'center');
+                drawPS1Box(ctx, fx, fy, slotW, slotH, '#0e171e', '#1e303d');
             }
         }
     }
 
     renderDnaTab(ctx, sel) {
         const totalTraits = Object.keys(GOAT_TYPES).length + MUTATION_TYPES.length + HORN_TYPES.length + COAT_TYPES.length + COLLAR_TYPES.length + ORBITER_TYPES.length + SILHOUETTES.length;
-        drawPS1Button(ctx, 8, 274, 148, 18, 'GOAT GENOME', { active: this.dnaSubTab === 'genome' });
+        drawPS1Button(ctx, 8, 274, 148, 18, 'TRAITS', { active: this.dnaSubTab === 'genome' });
         this.addHit(8, 274, 148, 18, () => { this.dnaSubTab = 'genome'; this.audio.playClick(); });
         drawPS1Button(ctx, 162, 274, 150, 18, `LOG ${this.discovered.size}/${totalTraits}`, { active: this.dnaSubTab === 'log', hi: '#ffd66b' });
         this.addHit(162, 274, 150, 18, () => { this.dnaSubTab = 'log'; this.audio.playClick(); });
@@ -2052,41 +2421,29 @@ class PS1GoatPastureGame {
         }
 
         const d = sel.dna;
-        const weird = getWeirdnessScore(d);
         const gt = GOAT_TYPES[d.goatType] || GOAT_TYPES.dairy;
         const gs = GENDERS[d.gender] || GENDERS.doe;
-        drawPixelText(ctx, `${sel.name} (W:${weird})`, 10, 296, '#e6c982');
-        drawPixelText(ctx, `${gs.label} ${gt.label} / ${(d.silhouette || 'standard').toUpperCase()}`, 10, 307, gs.color);
+        drawPixelText(ctx, `${sel.name} (GEN ${sel.gen})`, 10, 298, '#e6c982');
 
         const pairs = [
-            ['GENDER', gs.label],
+            ['GENDER',   gs.label],
+            ['BREED',    gt.label],
             ['MUTATION', (d.mutation || 'none').replace('_', ' ').slice(0, 8)],
-            ['STAMINA', `${Math.round((d.stamina ?? 0.45) * 100)}%`],
-            ['MAX HAY', `${d.bloatLimit || 92}%`],
-            ['BODY LEN', d.bodyLen.toFixed(2)],
-            ['LEG HGT', d.legHeight.toFixed(2)],
-            ['NECK LEN', d.neckLen.toFixed(2)],
-            ['BEARD', d.beardLen.toFixed(2)],
-            ['FLOAT', d.floatingGap > 0.03 ? d.floatingGap.toFixed(2) : 'NONE'],
-            ['COAT', d.coatType.slice(0, 8)],
-            ['COAT HUE', `${Math.round(d.coatHue)}`],
-            ['PATTERN', `${Math.round(d.patternAmt * 100)}%`],
-            ['HORNS', d.hornType.replace('_', ' ').slice(0, 8)],
-            ['HORN LEN', d.hornLen.toFixed(2)],
-            ['GLOW', `${Math.round(d.hornGlow * 100)}%`],
-            ['CHROMA', `${Math.round(d.chromaticShift * 100)}%`],
-            ['ORBITER', d.orbiter.replace('_', ' ').slice(0, 8)],
-            ['COLLAR', d.collarType.replace('_', ' ').slice(0, 8)]
+            ['HORNS',    d.hornType.replace('_', ' ').slice(0, 8)],
+            ['COAT',     d.coatType.slice(0, 8)],
+            ['BODY',     (d.silhouette || 'standard').slice(0, 8)],
+            ['COLLAR',   d.collarType.replace('_', ' ').slice(0, 8)],
+            ['ORBITER',  d.orbiter.replace('_', ' ').slice(0, 8)]
         ];
 
         pairs.forEach(([k, v], idx) => {
             const col = idx % 2;
             const row = Math.floor(idx / 2);
             const x = 8 + col * 154;
-            const y = 320 + row * 21;
-            drawPS1Box(ctx, x, y, 150, 19, '#1b1612', '#42382e');
-            drawPixelText(ctx, k, x + 5, y + 6, '#998e7a');
-            drawPixelText(ctx, String(v), x + 145, y + 6, '#efe7d6', 1, 'right');
+            const y = 316 + row * 26;
+            drawPS1Box(ctx, x, y, 150, 22, '#1b1612', '#42382e');
+            drawPixelText(ctx, k, x + 6, y + 7, '#998e7a');
+            drawPixelText(ctx, String(v), x + 144, y + 7, '#efe7d6', 1, 'right');
         });
     }
 
@@ -2378,6 +2735,274 @@ class PS1GoatPastureGame {
 
             drawPS1Button(ctx, 56, 406, 208, 28, `STORE IN FRIDGE (${this.fridge.length + 1}/${MAX_FRIDGE})`, { bg: '#1e4254', hi: '#9ee6ff', textCol: '#e6f7ff' });
             this.addHit(56, 406, 208, 28, () => this.collectButcherReward());
+        }
+    }
+
+    renderButcherChoiceModal(ctx) {
+        const g = this.getSelected();
+        ctx.fillStyle = 'rgba(12, 9, 7, 0.86)';
+        ctx.fillRect(0, 0, W, H);
+        this.addHit(0, 0, W, H, () => {});
+
+        drawPS1Box(ctx, 20, 168, W - 40, 162, '#241e19', '#e88b5a', '#0d0a08');
+        drawPixelText(ctx, `BUTCHER: ${g.name.slice(0, 12)}`, W / 2, 184, '#ffd66b', 1, 'center');
+        drawPixelText(ctx, 'CHOOSE METHOD', W / 2, 198, '#cfc4a4', 1, 'center');
+
+        drawPS1Button(ctx, 36, 218, W - 72, 30, 'CLEAVER BLOCK (PRIME CUTS)', { bg: '#592020', hi: '#e86a6a', textCol: '#fff2f2' });
+        this.addHit(36, 218, W - 72, 30, () => {
+            this.butcherChoice = false;
+            this.startButcherMinigame();
+        });
+
+        drawPS1Button(ctx, 36, 254, W - 72, 30, 'SHOTGUN RANGE (MINCED/LEAD)', { bg: '#5e2c1a', hi: '#e88b5a', textCol: '#fff7e0' });
+        this.addHit(36, 254, W - 72, 30, () => this.startButcherRange(g));
+
+        drawPS1Button(ctx, 100, 292, 120, 24, 'CANCEL', { bg: '#362d24', hi: '#8a7964' });
+        this.addHit(100, 292, 120, 24, () => { this.butcherChoice = false; this.audio.playClick(); });
+    }
+
+    renderRangeGame(ctx) {
+        const rg = this.rangeGame;
+        if (!rg) return;
+
+        ctx.fillStyle = 'rgba(12, 9, 7, 0.90)';
+        ctx.fillRect(0, 0, W, H);
+        this.addHit(0, 0, W, H, () => {});
+
+        // PHASE 1: PICK A GOAT FROM PEN
+        if (rg.phase === 'pick') {
+            drawPS1Box(ctx, 14, 72, 292, 376, '#241e19', '#e88b5a', '#0d0a08');
+            drawPixelText(ctx, `${rg.redneck.who}'S SHOOTING RANGE`, W / 2, 84, '#e88b5a', 1, 'center');
+            drawPixelText(ctx, `PICK A GOAT (+${rg.redneck.pay}G + MINCED)`, W / 2, 98, '#ffd66b', 1, 'center');
+
+            const avail = this.goats.filter(g => !g.dead && !g.locked);
+            avail.slice(0, 10).forEach((g, i) => {
+                const col = i % 2;
+                const row = Math.floor(i / 2);
+                const gx = 24 + col * 138;
+                const gy = 118 + row * 56;
+                const gs = GENDERS[g.dna.gender] || GENDERS.doe;
+                drawPS1Box(ctx, gx, gy, 132, 50, '#1b1612', gs.color);
+                drawPixelText(ctx, `${g.name.slice(0, 11)}(${gs.short})`, gx + 6, gy + 8, gs.color);
+                drawPixelText(ctx, `GEN ${g.gen} ${(GOAT_TYPES[g.dna.goatType] || GOAT_TYPES.dairy).label}`, gx + 6, gy + 22, '#cfc4a4');
+                drawPixelText(ctx, '[SELECT]', gx + 6, gy + 35, '#ffd66b');
+                this.addHit(gx, gy, 132, 50, () => {
+                    rg.goat = g;
+                    rg.phase = 'paint';
+                    this.audio.playGoatSelect();
+                });
+            });
+
+            drawPS1Button(ctx, 100, 410, 120, 26, 'CANCEL', { bg: '#362d24', hi: '#8a7964' });
+            this.addHit(100, 410, 120, 26, () => { this.rangeGame = null; this.audio.playClick(); });
+            return;
+        }
+
+        // PHASE 2: PAINT RED BULLSEYE DIRECTLY ON THE 3D GOAT TEXTURE
+        if (rg.phase === 'paint') {
+            drawPS1Box(ctx, 16, 76, 288, 366, '#241e19', '#e86a6a', '#0d0a08');
+            drawPixelText(ctx, `PAINT BULLSEYE: ${rg.goat.name.slice(0, 10)}`, W / 2, 86, '#ff7a7a', 1, 'center');
+            drawPixelText(ctx, 'DRAG ON GOAT TO PAINT RED TARGET', W / 2, 100, '#ffd66b', 1, 'center');
+
+            const bx = 28, by = 116, bw = 264, bh = 236;
+            drawPS1Box(ctx, bx, by, bw, bh, '#3c4a32', '#7a8a64', '#1d2417');
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(bx + 2, by + 2, bw - 4, bh - 4);
+            ctx.clip();
+            this.renderer.renderGoatWithBullseye3D(rg.goat, this.time * 0.2, rg.bullseyePts, -Math.PI / 2, 0.18, 160, 238, 196, null, true);
+            ctx.restore();
+
+            // Red paint status indicator
+            const hasPaint = rg.bullseyePts.length > 0;
+            drawPixelText(ctx, hasPaint ? 'TARGET PAINTED! READY FOR RANGE' : 'PAINT A RED BULLSEYE ON ITS SIDE', W / 2, 362, hasPaint ? '#78d4a2' : '#cfc4a4', 1, 'center');
+
+            drawPS1Button(ctx, 28, 386, 76, 28, 'CLEAR', { bg: '#362d24', hi: '#8a7964', disabled: !hasPaint });
+            this.addHit(28, 386, 76, 28, () => { rg.bullseyePts = []; this.audio.playClick(); });
+
+            drawPS1Button(ctx, 110, 386, 116, 28, 'TO RANGE!', { bg: '#2c5434', hi: '#82e09b', textCol: '#fff7e0', disabled: !hasPaint });
+            this.addHit(110, 386, 116, 28, () => this.enterRangeAim());
+
+            drawPS1Button(ctx, 232, 386, 60, 28, 'BACK', { bg: '#4a2323', hi: '#c96b6b' });
+            this.addHit(232, 386, 60, 28, () => { this.rangeGame = null; this.audio.playClick(); });
+            return;
+        }
+
+        // PHASE 3 & 4: HORIZON SHOOTING RANGE + SLIPPERY SHOTGUN AIMING + RESULT
+        drawPS1Box(ctx, 10, 62, 300, 396, '#241e19', '#e88b5a', '#0d0a08');
+        drawPixelText(ctx, 'SHOOTING RANGE', 20, 72, '#e88b5a');
+        if (rg.phase === 'aim') {
+            const tCol = rg.timer <= 2.0 ? '#ff6b6b' : '#ffd66b';
+            drawPixelText(ctx, `TIME: ${rg.timer.toFixed(1)}S`, 300, 72, tCol, 1, 'right');
+        } else {
+            drawPixelText(ctx, rg.hits > 0 ? `HIT! ${rg.hits}/5` : 'MISSED!', 300, 72, rg.hits > 0 ? '#78d4a2' : '#ff6b6b', 1, 'right');
+        }
+
+        const rx = 18, ry = 88, rw = 284, rh = 294;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rx, ry, rw, rh);
+        ctx.clip();
+
+        // Sky
+        const sky = ctx.createLinearGradient(rx, ry, rx, 224);
+        sky.addColorStop(0, '#4f86b8');
+        sky.addColorStop(0.65, '#8cb8cc');
+        sky.addColorStop(1, '#dfd6a8');
+        ctx.fillStyle = sky;
+        ctx.fillRect(rx, ry, rw, 138);
+
+        // Distant pine treeline hills along horizon
+        ctx.fillStyle = '#385936';
+        ctx.beginPath();
+        ctx.moveTo(rx, 226);
+        ctx.lineTo(rx + 42, 188);
+        ctx.lineTo(rx + 96, 206);
+        ctx.lineTo(rx + 158, 182);
+        ctx.lineTo(rx + 224, 204);
+        ctx.lineTo(rx + 284, 186);
+        ctx.lineTo(rx + 284, 226);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dirt berm & wooden horizon fence
+        ctx.fillStyle = '#6b4d32';
+        ctx.fillRect(rx, 218, rw, 14);
+        ctx.fillStyle = '#4f351e';
+        for (let fx = rx + 12; fx < rx + rw; fx += 38) {
+            ctx.fillRect(fx, 210, 4, 16);
+        }
+        ctx.fillRect(rx, 214, rw, 2);
+
+        // Foreground pasture range field
+        const grass = ctx.createLinearGradient(rx, 230, rx, ry + rh);
+        grass.addColorStop(0, '#5a823c');
+        grass.addColorStop(0.5, '#3d5c28');
+        grass.addColorStop(1, '#263b18');
+        ctx.fillStyle = grass;
+        ctx.fillRect(rx, 230, rw, rh - 142);
+
+        // The 3D Goat running randomly along the Horizon (with painted red bullseye on its 3D texture!)
+        if (!(rg.phase === 'result' && rg.hits > 0)) {
+            const gRotY = rg.goatVx >= 0 ? Math.PI / 2 : -Math.PI / 2;
+            this.renderer.renderGoatWithBullseye3D(
+                rg.goat, this.time, rg.bullseyePts,
+                gRotY, 0.14, Math.round(rg.goatX), Math.round(rg.goatY), 58,
+                rg.phase === 'aim' ? rg.walkPhase : null, false
+            );
+        } else {
+            // Hit! Minced meat splatter burst on the horizon berm!
+            ctx.fillStyle = '#9e2626';
+            ctx.fillRect(Math.round(rg.goatX) - 16, Math.round(rg.goatY) - 6, 32, 10);
+            ctx.fillStyle = '#a36c7a';
+            ctx.fillRect(Math.round(rg.goatX) - 10, Math.round(rg.goatY) - 4, 20, 6);
+            ctx.fillStyle = '#7c8794';
+            ctx.fillRect(Math.round(rg.goatX) - 6, Math.round(rg.goatY) - 2, 2, 2);
+            ctx.fillRect(Math.round(rg.goatX) + 4, Math.round(rg.goatY) - 3, 2, 2);
+        }
+
+        // Low-bloom reticle around the shotgun front sight
+        if (rg.phase === 'aim') {
+            ctx.strokeStyle = rg.aiming ? '#ffd66b' : 'rgba(255, 240, 200, 0.75)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(Math.round(rg.aimX), Math.round(rg.aimY), 13, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#ff4d4d';
+            ctx.fillRect(Math.round(rg.aimX) - 1, Math.round(rg.aimY) - 1, 2, 2);
+        }
+
+        // Pellet impact marks (5 pellets!)
+        if (rg.phase === 'result' && rg.pellets) {
+            for (const p of rg.pellets) {
+                ctx.fillStyle = p.hit ? '#ff4d4d' : '#1a1511';
+                ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 4);
+                ctx.fillStyle = p.hit ? '#ffd66b' : '#9aa4b0';
+                ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2);
+            }
+        }
+
+        // Muzzle flash
+        if (rg.phase === 'result' && rg.flash > 0) {
+            ctx.fillStyle = '#fff5b8';
+            ctx.beginPath();
+            ctx.arc(Math.round(rg.aimX), Math.round(rg.aimY) + 10, 24 * (rg.flash / 0.22), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ff8c38';
+            ctx.beginPath();
+            ctx.arc(Math.round(rg.aimX), Math.round(rg.aimY) + 10, 14 * (rg.flash / 0.22), 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Rising smoke puffs
+        if (rg.smoke) {
+            for (const sm of rg.smoke) {
+                ctx.fillStyle = `rgba(215, 212, 205, ${Math.max(0, Math.min(0.65, sm.life))})`;
+                ctx.fillRect(Math.round(sm.x - sm.r / 2), Math.round(sm.y - sm.r / 2), Math.round(sm.r), Math.round(sm.r));
+            }
+        }
+
+        // First-Person Shotgun Barrel (Aiming down the top of the barrel!)
+        const kick = (rg.recoil || 0) * 20;
+        const tipX = Math.round(rg.aimX);
+        const tipY = Math.round(rg.aimY + 9 + kick);
+        const baseX = Math.round(160 + (rg.aimX - 160) * 0.35);
+        const baseY = ry + rh + 12 + Math.round(kick);
+
+        // Twin dark steel barrels in perspective
+        ctx.fillStyle = '#252a30';
+        ctx.beginPath();
+        ctx.moveTo(tipX - 7, tipY);
+        ctx.lineTo(tipX + 7, tipY);
+        ctx.lineTo(baseX + 24, baseY);
+        ctx.lineTo(baseX - 24, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Top vented sight rib highlight
+        ctx.fillStyle = '#535e6b';
+        ctx.beginPath();
+        ctx.moveTo(tipX - 2, tipY);
+        ctx.lineTo(tipX + 2, tipY);
+        ctx.lineTo(baseX + 5, baseY);
+        ctx.lineTo(baseX - 5, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Wooden forend grip near bottom
+        ctx.fillStyle = '#6b3e1e';
+        ctx.beginPath();
+        ctx.moveTo(baseX - 18, baseY - 36);
+        ctx.lineTo(baseX + 18, baseY - 36);
+        ctx.lineTo(baseX + 24, baseY);
+        ctx.lineTo(baseX - 24, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Brass front bead sight at barrel tip!
+        ctx.fillStyle = '#ffd66b';
+        ctx.fillRect(tipX - 2, tipY - 3, 4, 4);
+
+        ctx.restore();
+        ctx.strokeStyle = '#8a7964';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rx, ry, rw, rh);
+
+        // Footer instructions or result button
+        if (rg.phase === 'aim') {
+            drawPixelText(ctx, 'HOLD & STEER SHOTGUN - RELEASE TO FIRE!', W / 2, 392, '#ffd66b', 1, 'center');
+            drawPixelText(ctx, '5 PELLETS - FIRES AUTOMATICALLY AT 0.0S', W / 2, 408, '#cfc4a4', 1, 'center');
+        } else {
+            if (rg.hits > 0) {
+                const payTxt = rg.redneck ? ` +${rg.redneck.pay}G` : '';
+                drawPixelText(ctx, `MINCED GOAT (LEADED)${rg.bullseyeHit ? ' - BULLSEYE!' : ''}`, W / 2, 392, '#d9b8c2', 1, 'center');
+                drawPS1Button(ctx, 48, 412, 224, 30, `STORE MINCED MEAT${payTxt}`, { bg: '#1e4254', hi: '#9ee6ff', textCol: '#e6f7ff' });
+                this.addHit(48, 412, 224, 30, () => this.finishRangeResult());
+            } else {
+                drawPixelText(ctx, 'ALL 5 PELLETS MISSED! GOAT ESCAPED!', W / 2, 392, '#ff8a8a', 1, 'center');
+                drawPS1Button(ctx, 80, 412, 160, 30, 'BACK TO FARM', { bg: '#362d24', hi: '#8a7964' });
+                this.addHit(80, 412, 160, 30, () => this.finishRangeResult());
+            }
         }
     }
 

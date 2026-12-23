@@ -194,7 +194,30 @@ export function createMeatCut(goat, grade, qualityMult = 1.0) {
         gender: goat.dna.gender,
         mutation: mut,
         weirdness: getWeirdnessScore(goat.dna),
-        color
+        color,
+        minced: false,
+        leaded: false
+    };
+}
+
+export function createMincedMeatCut(goat, bullseyeHit = false) {
+    const mult = bullseyeHit ? 1.25 : 0.92;
+    const yInfo = getButcherYield(goat, mult);
+    const mut = goat.dna.mutation || 'none';
+    return {
+        id: Date.now() + (nextMeatId++),
+        name: goat.name.split(' ')[0].slice(0, 8),
+        cutTag: 'MINCED',
+        grade: bullseyeHit ? 'A' : 'B',
+        value: Math.max(10, Math.round(yInfo.gold * 0.95)),
+        gen: goat.gen,
+        goatType: goat.dna.goatType,
+        gender: goat.dna.gender,
+        mutation: mut,
+        weirdness: getWeirdnessScore(goat.dna),
+        color: '#a36c7a',
+        minced: true,
+        leaded: true
     };
 }
 
