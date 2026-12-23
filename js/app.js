@@ -1,10 +1,10 @@
 // PASTURE & HORNS — Unified PS1 Canvas Pasture, Wooden Goat Pen, 12-Slot Meat Fridge, Rare Dealers & Shooting Range
 import {
-    createStarterGoats, breedGoats, getTier, getWeirdnessScore,
+    createStarterGoats, breedGoats, createSatyrGoat, getTier, getWeirdnessScore,
     getGoatValue, getButcherYield, createMeatCut, createMincedMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
-} from './genetics.js?v=range1';
-import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dgun4';
+} from './genetics.js?v=satyr1';
+import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=satyr1';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
 import { CozyAudio } from './cozyaudio.js?v=range1';
 
@@ -140,6 +140,25 @@ const REDNECKS = [
     }
 ];
 
+// Very Rare Event: Foreign guy wants to 'borrow' a goat (give him an F goat -> spawns a Satyr!)
+const FOREIGN_GUY = {
+    isForeignGuy: true,
+    who: 'FOREIGN GUY',
+    req: "WANTS TO 'BORROW' GOAT",
+    color: '#e8a878',
+    match: () => true,
+    npc: {
+        hat: 'fedora',
+        hatCol: [56, 44, 38],
+        robe: [76, 62, 92],
+        shirt: [232, 224, 206],
+        trim: [196, 62, 54],
+        skin: [204, 158, 124],
+        hair: [36, 28, 24],
+        glasses: true
+    }
+};
+
 class PS1GoatPastureGame {
     constructor() {
         this.canvas = document.getElementById('screen');
@@ -176,6 +195,7 @@ class PS1GoatPastureGame {
         this.butcherGame = null;
         this.butcherChoice = false;
         this.rangeGame = null;     // { phase: 'pick'|'paint'|'aim'|'result', ... }
+        this.borrowModal = null;   // { orderIdx, ord }
         this.hitboxes = [];
 
         // Interactive dragging & wall painting state in Pen
@@ -237,9 +257,13 @@ class PS1GoatPastureGame {
 
         if (allowSpecial) {
             const roll = Math.random();
+            // Very rare event (~6% chance): Foreign guy wants to 'borrow' a goat!
+            const foreignChance = (excludeWho !== FOREIGN_GUY.who) ? 0.06 : 0;
             // Redneck visitor (~28% chance; or higher ~55% when ready to gift the Shotgun after 4 range runs!)
-            const redneckChance = (this.rangeCount >= 4 && !this.hasShotgun) ? 0.55 : 0.28;
-            if (roll < redneckChance) {
+            const redneckChance = (this.rangeCount >= 4 && !this.hasShotgun) ? 0.52 : 0.26;
+            if (roll < foreignChance) {
+                return { ...FOREIGN_GUY };
+            } else if (roll < foreignChance + redneckChance) {
                 const rPool = REDNECKS.filter(r => r.who !== excludeWho);
                 if (rPool.length) {
                     const rn = rPool[Math.floor(Math.random() * rPool.length)];
@@ -248,7 +272,7 @@ class PS1GoatPastureGame {
                     }
                     return rn;
                 }
-            } else if (roll < redneckChance + 0.26) {
+            } else if (roll < foreignChance + redneckChance + 0.25) {
                 // Rare Mutation Dealer (demands Meat + Gold for an Injection!)
                 let dPool = RARE_DEALERS.filter(d => d.who !== excludeWho);
                 if (!hasEzekiel) dPool = dPool.filter(d => d.rewardId !== 'void_shot');
@@ -267,7 +291,7 @@ class PS1GoatPastureGame {
 
     rollStorefrontPair() {
         const first = this.rollOrder(null, true);
-        const isFirstSpecial = !!(first.isDealer || first.isRedneck);
+        const isFirstSpecial = !!(first.isDealer || first.isRedneck || first.isForeignGuy);
         const second = this.rollOrder(first.who, !isFirstSpecial);
         return [first, second];
     }
@@ -651,7 +675,7 @@ class PS1GoatPastureGame {
                 return;
             }
 
-            if (this.pendingKids || this.confirmRestart || this.butcherGame || this.butcherChoice || this.rangeGame) return;
+            if (this.pendingKids || this.confirmRestart || this.butcherGame || this.butcherChoice || this.rangeGame || this.borrowModal) return;
 
             if (pt.y >= 22 && pt.y <= 246) {
                 draggingStage = true;
@@ -1404,8 +1428,58 @@ class PS1GoatPastureGame {
         this.saveState();
     }
 
+    startForeignBorrow(orderIdx) {
+        const ord = this.orders[orderIdx];
+        if (!ord || !ord.isForeignGuy) return;
+        const avail = this.goats.filter(g => !g.dead);
+        if (!avail.length) {
+            this.showToast('NO LIVING GOATS TO LEND!');
+            return;
+        }
+        this.borrowModal = { orderIdx, ord };
+        this.audio.playClick();
+    }
+
+    completeForeignBorrow(goat) {
+        const bm = this.borrowModal;
+        if (!bm || !goat) return;
+        if (goat.dna.gender === 'doe') {
+            const freeSlot = this.findFreeSlot();
+            if (freeSlot < 0) {
+                this.showToast('PEN FULL (12/12) - MAKE ROOM FIRST!');
+                return;
+            }
+            const satyr = createSatyrGoat(goat);
+            satyr.slot = freeSlot;
+            this.spawnKidInPen(satyr, goat);
+            this.goats.push(satyr);
+            this.selectedId = satyr.id;
+            this.registerDiscoveries(satyr, false);
+            this.audio.playBreed(satyr.gen);
+            this.showToast(`HE RETURNED HER... A SATYR SPAWNED!`);
+        } else {
+            this.coins += 10;
+            this.audio.playCoin();
+            this.showToast(`RETURNED HIM: "NOT MY TYPE." +10G`);
+        }
+
+        const idx = bm.orderIdx;
+        if (idx >= 0 && this.orders[idx]) {
+            const other = this.orders[1 - idx];
+            this.orders[idx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck || other.isForeignGuy));
+        }
+        this.activeOrderIdx = idx;
+        this.npcHappyTimer = 1.6;
+        this.borrowModal = null;
+        this.saveState();
+    }
+
     sellToOrder(orderIdx) {
         const ord = this.orders[orderIdx];
+        if (ord && ord.isForeignGuy) {
+            this.startForeignBorrow(orderIdx);
+            return;
+        }
         if (ord && ord.isRedneck) {
             this.startRedneckRange(orderIdx);
             return;
@@ -1434,7 +1508,7 @@ class PS1GoatPastureGame {
             this.activeOrderIdx = orderIdx;
             this.npcHappyTimer = 1.6;
             const other = this.orders[1 - orderIdx];
-            this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
+            this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck || other.isForeignGuy));
             this.audio.playTonic();
             this.showToast(`TRADED FOR +1 ${ord.rewardShort}!`);
             this.saveState();
@@ -1449,7 +1523,7 @@ class PS1GoatPastureGame {
         this.activeOrderIdx = orderIdx;
         this.npcHappyTimer = 1.4;
         const other = this.orders[1 - orderIdx];
-        this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck));
+        this.orders[orderIdx] = this.rollOrder(other.who, !(other.isDealer || other.isRedneck || other.isForeignGuy));
         this.audio.playCoin();
         this.showToast(matched ? `${ord.who} LOVED IT! +${earned}G` : `SOLD MEAT FOR +${earned}G`);
         this.saveState();
@@ -1493,6 +1567,7 @@ class PS1GoatPastureGame {
         this.butcherGame = null;
         this.butcherChoice = false;
         this.rangeGame = null;
+        this.borrowModal = null;
         this.dragGoatId = null;
         this.dragMoved = false;
         this.wallDrawAction = null;
@@ -1844,17 +1919,22 @@ class PS1GoatPastureGame {
         if (this.tab === 'shop' && activeOrd) {
             const selMeat = this.getSelectedMeat();
             const isMatch = activeOrd.match(selMeat);
-            const borderCol = (activeOrd.isDealer || activeOrd.isRedneck) ? (activeOrd.color || '#c98aff') : (isMatch ? '#78d4a2' : '#e6c982');
-            const bgCol = activeOrd.isDealer ? '#261830' : (activeOrd.isRedneck ? '#2e1d15' : '#1f1914');
+            const isSpecial = !!(activeOrd.isDealer || activeOrd.isRedneck || activeOrd.isForeignGuy);
+            const borderCol = isSpecial ? (activeOrd.color || '#c98aff') : (isMatch ? '#78d4a2' : '#e6c982');
+            const bgCol = activeOrd.isDealer ? '#261830' : (activeOrd.isForeignGuy ? '#2b1f29' : (activeOrd.isRedneck ? '#2e1d15' : '#1f1914'));
             drawPS1Box(ctx, 162, 46, 152, 30, bgCol, borderCol);
             const titleTxt = activeOrd.isDealer
                 ? `DEALER: ${activeOrd.who.slice(0, 11)}`
-                : (activeOrd.isRedneck ? `RANGE: ${activeOrd.who.slice(0, 11)}` : activeOrd.who);
-            drawPixelText(ctx, titleTxt, 238, 50, (activeOrd.isDealer || activeOrd.isRedneck) ? borderCol : '#ffd66b', 1, 'center');
+                : (activeOrd.isForeignGuy
+                    ? 'RARE: FOREIGN GUY'
+                    : (activeOrd.isRedneck ? `RANGE: ${activeOrd.who.slice(0, 11)}` : activeOrd.who));
+            drawPixelText(ctx, titleTxt, 238, 50, isSpecial ? borderCol : '#ffd66b', 1, 'center');
             const subTxt = activeOrd.isDealer
                 ? `OFFERS ${activeOrd.rewardShort}`
-                : (activeOrd.isShotgunOffer ? 'OFFERS SHOTGUN!' : activeOrd.req);
-            drawPixelText(ctx, subTxt, 238, 62, (isMatch || activeOrd.isRedneck) ? '#78d4a2' : '#efe7d6', 1, 'center');
+                : (activeOrd.isForeignGuy
+                    ? "WANTS TO 'BORROW' GOAT"
+                    : (activeOrd.isShotgunOffer ? 'OFFERS SHOTGUN!' : activeOrd.req));
+            drawPixelText(ctx, subTxt, 238, 62, (isMatch || activeOrd.isRedneck || activeOrd.isForeignGuy) ? '#78d4a2' : '#efe7d6', 1, 'center');
             this.addHit(162, 46, 152, 140, () => {
                 this.activeOrderIdx = 1 - this.activeOrderIdx;
                 this.npcTalkTimer = 2.4;
@@ -1951,6 +2031,7 @@ class PS1GoatPastureGame {
         if (this.butcherChoice) this.renderButcherChoiceModal(ctx);
         if (this.butcherGame) this.renderButcherMinigame(ctx);
         if (this.rangeGame) this.renderRangeGame(ctx);
+        if (this.borrowModal) this.renderBorrowModal(ctx);
         if (this.confirmRestart) this.renderRestartModal(ctx);
 
         // 6. TOAST
@@ -2376,7 +2457,26 @@ class PS1GoatPastureGame {
             const matched = ord.match(selMeat);
             const isSelOrd = this.activeOrderIdx === idx;
 
-            if (ord.isRedneck) {
+            if (ord.isForeignGuy) {
+                // VERY RARE EVENT: Foreign guy wants to 'borrow' a goat!
+                const canLend = this.goats.some(g => !g.dead);
+                drawPS1Box(ctx, ox, oy, ow, oh, '#2b1f29', isSelOrd ? '#ffd66b' : ord.color);
+                drawPixelText(ctx, 'RARE:FOREIGN GUY', ox + 5, oy + 5, ord.color);
+                drawPixelText(ctx, "WANTS TO 'BORROW'", ox + 5, oy + 16, '#ffd66b');
+                drawPixelText(ctx, 'A GOAT (TRUST ME)', ox + 5, oy + 27, '#d8ceb4');
+                this.addHit(ox, oy, ow, 38, () => {
+                    this.activeOrderIdx = idx;
+                    this.npcTalkTimer = 2.4;
+                    this.audio.playClick();
+                });
+                drawPS1Button(ctx, ox + 5, oy + 41, ow - 10, 22, 'LEND GOAT', {
+                    bg: '#59334d',
+                    hi: '#e8a878',
+                    textCol: '#fff7e0',
+                    disabled: !canLend
+                });
+                this.addHit(ox + 5, oy + 41, ow - 10, 22, () => this.sellToOrder(idx));
+            } else if (ord.isRedneck) {
                 // REDNECK: Buys a live goat for the Shooting Range, or offers a Shotgun after 4 runs!
                 const isGift = !!ord.isShotgunOffer;
                 const canRange = isGift || (this.goats.length > 2 && this.fridge.length < MAX_FRIDGE);
@@ -2853,6 +2953,36 @@ class PS1GoatPastureGame {
 
         drawPS1Button(ctx, 100, 292, 120, 24, 'CANCEL', { bg: '#362d24', hi: '#8a7964' });
         this.addHit(100, 292, 120, 24, () => { this.butcherChoice = false; this.audio.playClick(); });
+    }
+
+    renderBorrowModal(ctx) {
+        const bm = this.borrowModal;
+        if (!bm) return;
+
+        ctx.fillStyle = 'rgba(12, 9, 7, 0.90)';
+        ctx.fillRect(0, 0, W, H);
+        this.addHit(0, 0, W, H, () => {});
+
+        drawPS1Box(ctx, 14, 72, 292, 376, '#261c24', '#e8a878', '#0d0a08');
+        drawPixelText(ctx, "FOREIGN GUY WANTS TO 'BORROW'", W / 2, 84, '#e8a878', 1, 'center');
+        drawPixelText(ctx, 'PICK A GOAT TO LEND HIM...', W / 2, 98, '#ffd66b', 1, 'center');
+
+        const avail = this.goats.filter(g => !g.dead);
+        avail.slice(0, 10).forEach((g, i) => {
+            const col = i % 2;
+            const row = Math.floor(i / 2);
+            const gx = 24 + col * 138;
+            const gy = 118 + row * 56;
+            const gs = GENDERS[g.dna.gender] || GENDERS.doe;
+            drawPS1Box(ctx, gx, gy, 132, 50, '#1b1612', gs.color);
+            drawPixelText(ctx, `${g.name.slice(0, 11)}(${gs.short})`, gx + 6, gy + 8, gs.color);
+            drawPixelText(ctx, `GEN ${g.gen} ${(GOAT_TYPES[g.dna.goatType] || GOAT_TYPES.dairy).label}`, gx + 6, gy + 22, '#cfc4a4');
+            drawPixelText(ctx, '[LEND GOAT]', gx + 6, gy + 35, '#ffd66b');
+            this.addHit(gx, gy, 132, 50, () => this.completeForeignBorrow(g));
+        });
+
+        drawPS1Button(ctx, 100, 410, 120, 26, 'NO THANKS', { bg: '#362d24', hi: '#8a7964' });
+        this.addHit(100, 410, 120, 26, () => { this.borrowModal = null; this.audio.playClick(); });
     }
 
     renderRangeGame(ctx) {

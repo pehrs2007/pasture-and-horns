@@ -2,7 +2,7 @@
 
 export const COAT_TYPES = ['short', 'shaggy', 'spotted', 'belted', 'angora', 'striped', 'gilded', 'abyssal'];
 export const HORN_TYPES = ['none', 'nub', 'curved', 'spiral', 'ram_curl', 'four_horn', 'lyre', 'antler', 'seraph_crown', 'abyssal_tendril'];
-export const MUTATION_TYPES = ['none', 'body_eyes', 'seraph_wings', 'ophanim_wheels', 'tentacle_beard', 'six_legs', 'void_wings', 'too_normal'];
+export const MUTATION_TYPES = ['none', 'body_eyes', 'seraph_wings', 'ophanim_wheels', 'tentacle_beard', 'six_legs', 'void_wings', 'too_normal', 'satyr', 'enlightened'];
 export const COLLAR_TYPES = ['rope', 'brass_bell', 'leather', 'floral_wreath', 'bronze_censer', 'eldritch_sigil'];
 export const ORBITER_TYPES = ['none', 'hay_motes', 'butterflies', 'seraph_feathers', 'eye_rings', 'void_spores'];
 export const SILHOUETTES = ['standard', 'pygmy', 'longneck'];
@@ -71,7 +71,23 @@ export function mulberry32(seed) {
     };
 }
 
+export function isEzekielGoat(dna) {
+    if (!dna) return false;
+    return ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(dna.mutation) ||
+        dna.hornType === 'seraph_crown' ||
+        (dna.gen >= 4 && dna.gen < 7 && !['too_normal', 'satyr', 'enlightened'].includes(dna.mutation));
+}
+
 export function generateGoatNames(dna) {
+    if (dna.mutation === 'enlightened') {
+        const names = ['Enlightened Goat', 'Bodhisattva Capra', 'Nirvana Billy', 'Lotus Seraph', 'Awakened One'];
+        return { common: pick(names), latin: 'Capra illuminata' };
+    }
+    if (dna.mutation === 'satyr') {
+        const first = ['Pan', 'Faunus', 'Silenus', 'Marsyas', 'Bramble', 'Piper'];
+        const last = ['Satyr', 'Faun', 'Woodkin', 'Hoofman'];
+        return { common: `${pick(first)} ${pick(last)}`, latin: 'Capra satyrus' };
+    }
     // Full-circle Gen 10+ Typical Goat!
     if (dna.mutation === 'too_normal') {
         const normalNames = ['Just A Goat', 'Regular Billy', 'Typical Capra', 'Plain Nanny', 'Normal Goat', 'Average Kid'];
@@ -80,7 +96,7 @@ export function generateGoatNames(dna) {
 
     const weird = getWeirdnessScore(dna);
     const isCthulhu = ['tentacle_beard', 'six_legs', 'void_wings'].includes(dna.mutation) || dna.hornType === 'abyssal_tendril' || (dna.gen >= 7 && dna.gen < 10);
-    const isEzekiel = ['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(dna.mutation) || dna.hornType === 'seraph_crown' || (dna.gen >= 4 && dna.gen < 7);
+    const isEzekiel = isEzekielGoat(dna);
 
     const adjTypical  = ['Barn', 'Meadow', 'Cottage', 'Sweet', 'Humble', 'Clover', 'Hayseed', 'Paddock'];
     const adjFolklore = ['Velvet', 'Spiral', 'Gilded', 'Spotted', 'Alpine', 'Bramble', 'Silver', 'Crag'];
@@ -127,6 +143,8 @@ export function getWeirdnessScore(dna) {
     if (dna.floatingGap > 0.04) score += 20;
     if (dna.hornGlow > 0.25) score += 14;
     if (dna.chromaticShift > 0.12) score += 22;
+    if (dna.mutation === 'satyr') score += 32;
+    if (dna.mutation === 'enlightened') score += 95;
     if (['body_eyes', 'seraph_wings', 'ophanim_wheels'].includes(dna.mutation)) score += 26;
     if (['tentacle_beard', 'six_legs', 'void_wings'].includes(dna.mutation)) score += 36;
     if (['four_horn', 'seraph_crown', 'abyssal_tendril'].includes(dna.hornType)) score += 18;
@@ -143,9 +161,11 @@ export function getGoatValue(goat) {
     const maturity = goat.growth >= 0.99 ? 1.0 : 0.35;
     const typeMult = goat.dna.goatType === 'billy' ? 1.35 : (goat.dna.goatType === 'dairy' ? 1.0 : 1.18);
     const genderMult = goat.dna.gender === 'buck' ? 1.06 : 1.0;
-    // Gen 10+ "too_normal" goats still sell for legendary value because they completed the cosmic loop!
-    const normalBonus = goat.dna.mutation === 'too_normal' ? 110 : 0;
-    return Math.max(6, Math.round((10 + goat.gen * 9 + w * 0.65 + normalBonus) * maturity * typeMult * genderMult));
+    // Gen 10+ "too_normal", Satyr, and Enlightened goats carry special legendary value bonuses
+    const specialBonus = goat.dna.mutation === 'enlightened' ? 180
+        : (goat.dna.mutation === 'too_normal' ? 110
+            : (goat.dna.mutation === 'satyr' ? 55 : 0));
+    return Math.max(6, Math.round((10 + goat.gen * 9 + w * 0.65 + specialBonus) * maturity * typeMult * genderMult));
 }
 
 export function getButcherYield(goat, qualityMult = 1.0) {
@@ -177,7 +197,9 @@ export function createMeatCut(goat, grade, qualityMult = 1.0) {
     const isCthulhu = ['tentacle_beard', 'six_legs', 'void_wings'].includes(mut);
     let cutTag = 'CHEVON';
     let color = '#d45555';
-    if (isCthulhu) { cutTag = 'VOID CUT'; color = '#6ef0c8'; }
+    if (mut === 'enlightened') { cutTag = 'NIRVANA CUT'; color = '#ffe878'; }
+    else if (mut === 'satyr') { cutTag = 'FAUN CUT'; color = '#e8a878'; }
+    else if (isCthulhu) { cutTag = 'VOID CUT'; color = '#6ef0c8'; }
     else if (isEzekiel) { cutTag = 'SERAPH CUT'; color = '#ffd66b'; }
     else if (mut === 'too_normal') { cutTag = 'PURE CUT'; color = '#efe7d6'; }
     else if (grade === 'S') { cutTag = 'PRIME CUT'; color = '#ff9482'; }
@@ -515,6 +537,25 @@ export function breedGoats(gA, gB, tonicId = null) {
         dna.collarType = 'brass_bell';
     }
 
+    // Special Mythic Cross: Satyr x Ezekiel Goat -> THE ENLIGHTENED GOAT!
+    const aIsSatyr = a.mutation === 'satyr';
+    const bIsSatyr = b.mutation === 'satyr';
+    const aIsEzekiel = isEzekielGoat(a);
+    const bIsEzekiel = isEzekielGoat(b);
+    if (!tonicId && ((aIsSatyr && bIsEzekiel) || (bIsSatyr && aIsEzekiel))) {
+        dna.mutation = 'enlightened';
+        dna.hornType = 'seraph_crown';
+        dna.coatType = 'gilded';
+        dna.coatHue = 42;
+        dna.coatSat = 52;
+        dna.coatLight = 76;
+        dna.hornHue = 44;
+        dna.hornGlow = 0.96;
+        dna.floatingGap = 0.24;
+        dna.orbiter = 'eye_rings';
+        dna.collarType = 'bronze_censer';
+    }
+
     if (dna.goatType === 'mountain') {
         dna.stamina = Math.max(0.78, dna.stamina);
         dna.bloatLimit = Math.min(82, dna.bloatLimit);
@@ -535,6 +576,68 @@ export function breedGoats(gA, gB, tonicId = null) {
         growDuration: getGrowDuration(gen),
         fullness: 68,
         treats: 80,
+        health: 100,
+        dead: false,
+        dna
+    };
+}
+
+export function createSatyrGoat(motherGoat) {
+    const m = motherGoat ? motherGoat.dna : {};
+    const gen = Math.max(1, (motherGoat ? motherGoat.gen : 0) + 1);
+    const dna = {
+        gen,
+        gender: Math.random() < 0.5 ? 'buck' : 'doe',
+        goatType: m.goatType || 'billy',
+        silhouette: 'standard',
+        mutation: 'satyr',
+        stamina: m.stamina ?? 0.60,
+        bloatLimit: m.bloatLimit ?? 92,
+        bodyLen: 0.96,
+        bodyWidth: 0.42,
+        legHeight: 0.72,
+        neckLen: 0.44,
+        headSize: 0.34,
+        earLength: 0.26,
+        earDroop: 0.0,
+        beardLen: 0.28,
+        tailLen: 0.24,
+        floatingGap: 0.0,
+        coatType: m.coatType || 'shaggy',
+        coatHue: m.coatHue ?? 28,
+        coatSat: m.coatSat ?? 36,
+        coatLight: m.coatLight ?? 46,
+        patternHue: m.patternHue ?? 20,
+        patternAmt: 0.25,
+        shagginess: 0.72,
+        hornType: (m.hornType && m.hornType !== 'none') ? m.hornType : 'ram_curl',
+        hornLen: Math.max(0.50, m.hornLen || 0.58),
+        hornSpread: 0.44,
+        hornCurl: 0.65,
+        hornHue: m.hornHue ?? 34,
+        hornGlow: 0.12,
+        chromaticShift: 0.0,
+        orbiter: 'none',
+        bobSpeed: 1.8,
+        bobAmp: 0.04,
+        breathPulse: 0.0,
+        collarType: 'floral_wreath',
+        collarHue: 112,
+        bellHue: 48
+    };
+    const names = generateGoatNames(dna);
+    return {
+        id: nextGoatId++,
+        slot: -1,
+        seed: Math.floor(Math.random() * 999999),
+        gen,
+        name: names.common,
+        latin: names.latin,
+        parents: ['Foreign Guy', motherGoat ? motherGoat.name : 'Doe'],
+        growth: 0.32,
+        growDuration: getGrowDuration(gen),
+        fullness: 75,
+        treats: 85,
         health: 100,
         dead: false,
         dna

@@ -146,9 +146,211 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
     const torsoY = groundY + legH + bodyH * 0.68 + hoverY + idleBob;
 
     // -------------------------------------------------------------------------
-    // 1. FOUR (OR SIX ELDRITCH!) LOW-POLY LEGS & CLOVEN HOOVES
+    // 0. SPECIAL MYTHIC 3D MESHES: SATYR & ENLIGHTENED BUDDHA-GOAT
     // -------------------------------------------------------------------------
     const mut = dna.mutation || 'none';
+    if (mut === 'satyr') {
+        const skinMain = isDead ? [138, 124, 112] : [224, 178, 146];
+        const skinDark = isDead ? [110, 98, 88] : [192, 144, 112];
+        const pelvisY = groundY + legH * 1.02 + idleBob;
+        const chestY = pelvisY + 0.48 * s;
+        const headY = chestY + 0.34 * s;
+
+        // Bipedal shaggy goat legs with reverse-bend hocks & cloven hooves
+        for (const side of [-1, 1]) {
+            const ph = side < 0 ? 0 : Math.PI;
+            const stride = isWalking ? Math.sin(walkPhase + ph) * 0.24 * s : (isDead ? 0 : Math.sin(time * 2.0 + ph) * 0.03);
+            const lift = isWalking ? Math.max(0, Math.cos(walkPhase + ph)) * 0.14 * s : 0;
+            const hip = [side * 0.16 * s, pelvisY - 0.04 * s, 0];
+            const knee = [side * 0.18 * s, pelvisY - legH * 0.36 + lift * 0.4, 0.12 * s + stride * 0.5];
+            const hock = [side * 0.17 * s, groundY + legH * 0.34 + lift * 0.7, -0.10 * s + stride * 0.7];
+            const foot = [side * 0.17 * s, groundY + 0.08 + lift, 0.04 * s + stride];
+            addTube(hip, knee, 0.12 * s, 0.095 * s, coatMain, 5, coatEm);
+            addTube(knee, hock, 0.09 * s, 0.072 * s, coatMain, 5, coatEm);
+            addTube(hock, foot, 0.068 * s, 0.058 * s, coatDark, 4, coatEm);
+            addBox(foot[0], foot[1] - 0.04 * s, foot[2] + 0.03 * s, 0.11 * s, 0.09 * s, 0.14 * s, hoofCol);
+        }
+        // Shaggy goat hindquarters & wagging goat tail
+        addBox(0, pelvisY + 0.04 * s, 0, 0.42 * s, 0.24 * s, 0.28 * s, coatMain, coatEm);
+        const wag = isDead ? 0 : Math.sin(time * 6.0 + goat.seed) * 0.12 * s;
+        addTube([0, pelvisY + 0.04 * s, -0.12 * s], [wag, pelvisY + 0.14 * s, -0.32 * s], 0.06 * s, 0.025 * s, coatDark, 4);
+
+        // Human upper torso & shoulders
+        addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.17 * s, 0.22 * s, skinMain, 6);
+        addBox(0, chestY - 0.02 * s, 0.01 * s, 0.46 * s, 0.18 * s, 0.24 * s, skinMain);
+        // Human arms swinging + pan-flute in right hand
+        for (const side of [-1, 1]) {
+            const swing = isWalking ? Math.sin(walkPhase + (side < 0 ? Math.PI : 0)) * 0.20 * s : Math.sin(time * 2.2 + side) * 0.05 * s;
+            const sh = [side * 0.26 * s, chestY + 0.02 * s, 0];
+            const el = [side * 0.34 * s, chestY - 0.22 * s, 0.04 * s + swing * 0.5];
+            const ha = [side * 0.28 * s, chestY - 0.42 * s, 0.16 * s + swing];
+            addTube(sh, el, 0.072 * s, 0.060 * s, skinMain, 5);
+            addTube(el, ha, 0.058 * s, 0.048 * s, skinDark, 5);
+            addBox(ha[0], ha[1], ha[2], 0.08 * s, 0.08 * s, 0.08 * s, skinMain);
+            if (side === 1 && !isDead) {
+                // Tiny wooden pan-flute
+                for (let r = 0; r < 4; r++) {
+                    const rh = (0.14 - r * 0.022) * s;
+                    addBox(ha[0] + (r - 1.5) * 0.028 * s, ha[1] + 0.02 * s, ha[2] + 0.06 * s, 0.022 * s, rh, 0.022 * s, [218, 174, 96], 0.15);
+                }
+            }
+        }
+        // Human neck, head, hair, pointed ears, goatee & curled goat horns
+        addTube([0, chestY + 0.06 * s, 0], [0, headY - 0.10 * s, 0], 0.085 * s, 0.08 * s, skinDark, 5);
+        addBox(0, headY, 0.02 * s, 0.26 * s, 0.30 * s, 0.26 * s, skinMain);
+        addBox(0, headY + 0.13 * s, -0.01 * s, 0.28 * s, 0.10 * s, 0.28 * s, coatDark);
+        // Eyes, nose, goatee, pointed ears
+        for (const side of [-1, 1]) {
+            addBox(side * 0.065 * s, headY + 0.03 * s, 0.155 * s, 0.045 * s, 0.035 * s, 0.02 * s, [240, 238, 228]);
+            addBox(side * 0.065 * s, headY + 0.03 * s, 0.166 * s, 0.024 * s, 0.024 * s, 0.015 * s, [28, 24, 24]);
+            addTri([side * 0.13 * s, headY + 0.02 * s, 0], [side * 0.24 * s, headY + 0.08 * s, -0.03 * s], [side * 0.13 * s, headY - 0.04 * s, 0], skinDark);
+            // Sweeping goat horns
+            const h0 = [side * 0.08 * s, headY + 0.15 * s, 0.04 * s];
+            const h1 = [side * 0.19 * s, headY + 0.30 * s, -0.06 * s];
+            const h2 = [side * 0.26 * s, headY + 0.22 * s, -0.22 * s];
+            addTube(h0, h1, 0.046 * s, 0.034 * s, hornCol, 5, dna.hornGlow * 0.3);
+            addTube(h1, h2, 0.034 * s, 0.014 * s, hornTip, 4, dna.hornGlow * 0.5);
+        }
+        addBox(0, headY - 0.01 * s, 0.16 * s, 0.045 * s, 0.07 * s, 0.05 * s, skinDark);
+        addTube([0, headY - 0.14 * s, 0.12 * s], [0, headY - 0.26 * s, 0.14 * s], 0.055 * s, 0.015 * s, coatDark, 4);
+        return tris;
+    }
+
+    if (mut === 'enlightened') {
+        const skinMain = isDead ? [146, 134, 118] : [240, 204, 162];
+        const skinDark = isDead ? [116, 106, 92] : [208, 168, 126];
+        const sashCol  = isDead ? [132, 108, 72] : [238, 156, 32];
+        const goldCol  = isDead ? [148, 132, 86] : [255, 224, 96];
+        const goldEm   = isDead ? 0.05 : 0.90;
+        const floatY   = isDead ? (groundY + 0.14) : (groundY + 0.44 + Math.sin(time * 2.1) * 0.08);
+        const waistY   = floatY + 0.14 * s;
+        const chestY   = waistY + 0.44 * s;
+        const headY    = chestY + 0.32 * s;
+
+        // 1. CROSS-LEGGED GOAT LOWER HALF (BUDDHA LOTUS POSE)
+        addBox(0, floatY + 0.04 * s, 0, 0.54 * s, 0.20 * s, 0.38 * s, coatMain, 0.12);
+        // Tufted goat tail resting behind
+        addTube([0, floatY + 0.04 * s, -0.18 * s], [0, floatY + 0.10 * s, -0.34 * s], 0.055 * s, 0.025 * s, coatDark, 4);
+        // Left & right shaggy goat thighs splayed out, shins folded/crossed in front, cloven hooves resting on opposite thighs
+        for (const side of [-1, 1]) {
+            const hip   = [side * 0.18 * s, floatY + 0.02 * s, 0.02 * s];
+            const knee  = [side * 0.50 * s, floatY - 0.02 * s, 0.22 * s];
+            const ankle = [-side * 0.14 * s, floatY + (side < 0 ? 0.05 : 0.09) * s, 0.32 * s];
+            addTube(hip, knee, 0.12 * s, 0.10 * s, coatMain, 5, 0.10);
+            addTube(knee, ankle, 0.095 * s, 0.072 * s, coatDark, 5, 0.10);
+            // Cloven hoof tucked cleanly into lotus pose
+            addBox(ankle[0] - side * 0.04 * s, ankle[1] + 0.01 * s, ankle[2] + 0.03 * s, 0.11 * s, 0.08 * s, 0.12 * s, hoofCol);
+            addBox(ankle[0] - side * 0.04 * s, ankle[1] + 0.05 * s, ankle[2] + 0.03 * s, 0.09 * s, 0.03 * s, 0.10 * s, goldCol, goldEm * 0.5);
+        }
+
+        // 2. MEDITATING HUMAN UPPER HALF + SAFFRON MONK SASH
+        addTube([0, waistY, 0], [0, chestY, 0], 0.18 * s, 0.23 * s, skinMain, 6, 0.08);
+        addBox(0, chestY - 0.02 * s, 0.01 * s, 0.48 * s, 0.18 * s, 0.24 * s, skinMain, 0.08);
+        // Draped saffron monk sash across chest & waist
+        addTube([-0.22 * s, chestY + 0.08 * s, 0.09 * s], [0.20 * s, waistY + 0.02 * s, 0.12 * s], 0.075 * s, 0.085 * s, sashCol, 5, 0.22);
+        addTube([-0.22 * s, chestY + 0.08 * s, -0.09 * s], [0.20 * s, waistY + 0.02 * s, -0.10 * s], 0.070 * s, 0.080 * s, sashCol, 5, 0.18);
+        addBox(0, waistY + 0.02 * s, 0.02 * s, 0.44 * s, 0.12 * s, 0.30 * s, sashCol, 0.18);
+
+        // Arms bent gracefully in Buddha Dhyana meditation mudra (hands resting together in lap)
+        for (const side of [-1, 1]) {
+            const sh = [side * 0.26 * s, chestY + 0.02 * s, 0.0];
+            const el = [side * 0.38 * s, waistY + 0.14 * s, 0.10 * s];
+            const ha = [side * 0.08 * s, waistY + 0.08 * s, 0.28 * s];
+            addTube(sh, el, 0.070 * s, 0.058 * s, skinMain, 5, 0.08);
+            addTube(el, ha, 0.056 * s, 0.046 * s, skinDark, 5, 0.08);
+            addBox(ha[0], ha[1], ha[2], 0.08 * s, 0.06 * s, 0.09 * s, skinMain, 0.12);
+        }
+        // Small radiant golden lotus orb hovering above cupped meditating palms
+        if (!isDead) {
+            const orbY = waistY + 0.18 * s + Math.sin(time * 3.5) * 0.025 * s;
+            addBox(0, orbY, 0.28 * s, 0.09 * s, 0.09 * s, 0.09 * s, [255, 246, 178], 1.0);
+        }
+
+        // Serene human head, closed meditating eyes, glowing golden third-eye (urna), topknot & golden goat horns
+        addTube([0, chestY + 0.06 * s, 0], [0, headY - 0.10 * s, 0], 0.085 * s, 0.08 * s, skinDark, 5, 0.08);
+        addBox(0, headY, 0.02 * s, 0.26 * s, 0.29 * s, 0.25 * s, skinMain, 0.10);
+        // Buddha topknot (ushnisha)
+        addBox(0, headY + 0.17 * s, 0.0, 0.14 * s, 0.10 * s, 0.14 * s, [68, 52, 42]);
+        // Glowing golden third eye (urna)
+        addBox(0, headY + 0.07 * s, 0.155 * s, 0.036 * s, 0.036 * s, 0.02 * s, goldCol, goldEm);
+        addBox(0, headY - 0.01 * s, 0.155 * s, 0.042 * s, 0.065 * s, 0.045 * s, skinDark);
+        for (const side of [-1, 1]) {
+            // Peaceful closed meditating eyes
+            addBox(side * 0.065 * s, headY + 0.02 * s, 0.152 * s, 0.058 * s, 0.016 * s, 0.018 * s, [52, 36, 24]);
+            // Elongated serene ears
+            addBox(side * 0.15 * s, headY - 0.02 * s, 0.0, 0.04 * s, 0.14 * s, 0.05 * s, skinDark);
+            // Sweeping golden goat horns
+            const h0 = [side * 0.08 * s, headY + 0.14 * s, 0.03 * s];
+            const h1 = [side * 0.22 * s, headY + 0.34 * s, -0.04 * s];
+            const h2 = [side * 0.30 * s, headY + 0.44 * s, -0.18 * s];
+            addTube(h0, h1, 0.044 * s, 0.032 * s, goldCol, 5, goldEm * 0.75);
+            addTube(h1, h2, 0.032 * s, 0.012 * s, [255, 246, 178], 4, goldEm * 0.9);
+        }
+
+        // 3. RADIANT GOLDEN HALO BEHIND HEAD (WITH SUNBURST SPOKES)
+        const haloSegs = 12;
+        const haloR = 0.36 * s;
+        const haloC = [0, headY + 0.06 * s, -0.18 * s];
+        const haloSpin = isDead ? 0 : time * 0.5;
+        for (let i = 0; i < haloSegs; i++) {
+            const a0 = haloSpin + (i / haloSegs) * Math.PI * 2;
+            const a1 = haloSpin + ((i + 1) / haloSegs) * Math.PI * 2;
+            const p0 = [haloC[0] + Math.cos(a0) * haloR, haloC[1] + Math.sin(a0) * haloR, haloC[2]];
+            const p1 = [haloC[0] + Math.cos(a1) * haloR, haloC[1] + Math.sin(a1) * haloR, haloC[2]];
+            addTube(p0, p1, 0.028 * s, 0.028 * s, goldCol, 4, goldEm);
+            if (i % 2 === 0 && !isDead) {
+                const rayOut = [haloC[0] + Math.cos(a0) * (haloR + 0.16 * s), haloC[1] + Math.sin(a0) * (haloR + 0.16 * s), haloC[2]];
+                addTube(p0, rayOut, 0.018 * s, 0.006 * s, [255, 244, 152], 3, goldEm);
+            }
+        }
+
+        // 4. SPINNING INTERLOCKING EZEKIEL / CELESTIAL RINGS WITH WATCHING EYES
+        if (!isDead) {
+            const ringCenterY = floatY + 0.48 * s;
+            const ringSpecs = [
+                { r: 0.90 * s, tiltX: 0.55, tiltZ: 0.35, speed: 0.9, eyes: 6 },
+                { r: 1.08 * s, tiltX: -0.62, tiltZ: -0.42, speed: -0.65, eyes: 6 }
+            ];
+            for (const rs of ringSpecs) {
+                const segs = 14;
+                const spin = time * rs.speed;
+                const ringPt = (ang) => {
+                    let pt = [Math.cos(ang) * rs.r, 0, Math.sin(ang) * rs.r];
+                    pt = rotX(pt, rs.tiltX);
+                    pt = rotZ(pt, rs.tiltZ);
+                    return [pt[0], pt[1] + ringCenterY, pt[2]];
+                };
+                for (let i = 0; i < segs; i++) {
+                    const a0 = spin + (i / segs) * Math.PI * 2;
+                    const a1 = spin + ((i + 1) / segs) * Math.PI * 2;
+                    addTube(ringPt(a0), ringPt(a1), 0.024 * s, 0.024 * s, goldCol, 4, goldEm * 0.85);
+                }
+                for (let e = 0; e < rs.eyes; e++) {
+                    const ea = spin + (e / rs.eyes) * Math.PI * 2;
+                    const ep = ringPt(ea);
+                    addBox(ep[0], ep[1], ep[2], 0.095 * s, 0.065 * s, 0.095 * s, [250, 246, 232], 0.9);
+                    addBox(ep[0], ep[1], ep[2], 0.045 * s, 0.045 * s, 0.105 * s, [255, 196, 48], 0.95);
+                }
+            }
+            // Subtle floating golden lotus-aura ring beneath the crossed legs
+            const baseSegs = 10;
+            const baseR = 0.62 * s;
+            for (let i = 0; i < baseSegs; i++) {
+                const a0 = -time * 0.7 + (i / baseSegs) * Math.PI * 2;
+                const a1 = -time * 0.7 + ((i + 1) / baseSegs) * Math.PI * 2;
+                addTube(
+                    [Math.cos(a0) * baseR, floatY - 0.14 * s, Math.sin(a0) * baseR],
+                    [Math.cos(a1) * baseR, floatY - 0.14 * s, Math.sin(a1) * baseR],
+                    0.020 * s, 0.020 * s, [255, 214, 96], 3, 0.85
+                );
+            }
+        }
+        return tris;
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. FOUR (OR SIX ELDRITCH!) LOW-POLY LEGS & CLOVEN HOOVES
+    // -------------------------------------------------------------------------
     const legPositions = [
         { sx: -1, sz:  1, phase: 0.0 },
         { sx:  1, sz:  1, phase: Math.PI },
