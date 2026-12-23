@@ -149,9 +149,34 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
     // 0. SPECIAL MYTHIC 3D MESHES: SATYR & ENLIGHTENED BUDDHA-GOAT
     // -------------------------------------------------------------------------
     const mut = dna.mutation || 'none';
+    const contrastFromSkin = (rgb, skinRgb, scale = 0.54) => {
+        const d = Math.hypot(rgb[0] - skinRgb[0], rgb[1] - skinRgb[1], rgb[2] - skinRgb[2]);
+        if (d >= 105) return rgb;
+        return [
+            Math.max(22, Math.round(rgb[0] * scale)),
+            Math.max(18, Math.round(rgb[1] * scale * 0.92)),
+            Math.max(16, Math.round(rgb[2] * scale * 0.86))
+        ];
+    };
+    const addChestWedge = (yMid, zBack, halfW, halfH, depth, colTop, colBot, em = 0) => {
+        const tl = [-halfW, yMid + halfH, zBack];
+        const tr = [ halfW, yMid + halfH, zBack];
+        const bl = [-halfW * 0.92, yMid - halfH, zBack];
+        const br = [ halfW * 0.92, yMid - halfH, zBack];
+        const rl = [-halfW * 0.86, yMid - halfH * 0.10, zBack + depth];
+        const rr = [ halfW * 0.86, yMid - halfH * 0.10, zBack + depth];
+        addQuad(tl, tr, rr, rl, colTop, em);
+        addQuad(rl, rr, br, bl, colBot, em);
+        addTri(tl, rl, bl, colBot, em);
+        addTri(tr, br, rr, colBot, em);
+    };
+
     if (mut === 'satyr') {
-        const skinMain = isDead ? [138, 124, 112] : [224, 178, 146];
-        const skinDark = isDead ? [110, 98, 88] : [192, 144, 112];
+        const skinMain = isDead ? [138, 124, 112] : [232, 186, 152];
+        const skinDark = isDead ? [110, 98, 88] : [198, 150, 116];
+        // Ensure goat bottom fur & matching top clearly contrast with human skin
+        const furMain  = isDead ? coatMain : contrastFromSkin(coatMain, skinMain, 0.52);
+        const furDark  = [Math.max(16, Math.round(furMain[0] * 0.74)), Math.max(14, Math.round(furMain[1] * 0.72)), Math.max(12, Math.round(furMain[2] * 0.70))];
         const pelvisY = groundY + legH * 1.02 + idleBob;
         const chestY = pelvisY + 0.48 * s;
         const headY = chestY + 0.34 * s;
@@ -165,41 +190,28 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
             const knee = [side * 0.18 * s, pelvisY - legH * 0.36 + lift * 0.4, 0.12 * s + stride * 0.5];
             const hock = [side * 0.17 * s, groundY + legH * 0.34 + lift * 0.7, -0.10 * s + stride * 0.7];
             const foot = [side * 0.17 * s, groundY + 0.08 + lift, 0.04 * s + stride];
-            addTube(hip, knee, 0.12 * s, 0.095 * s, coatMain, 5, coatEm);
-            addTube(knee, hock, 0.09 * s, 0.072 * s, coatMain, 5, coatEm);
-            addTube(hock, foot, 0.068 * s, 0.058 * s, coatDark, 4, coatEm);
+            addTube(hip, knee, 0.12 * s, 0.095 * s, furMain, 5, coatEm);
+            addTube(knee, hock, 0.09 * s, 0.072 * s, furMain, 5, coatEm);
+            addTube(hock, foot, 0.068 * s, 0.058 * s, furDark, 4, coatEm);
             addBox(foot[0], foot[1] - 0.04 * s, foot[2] + 0.03 * s, 0.11 * s, 0.09 * s, 0.14 * s, hoofCol);
         }
         // Shaggy goat hindquarters & wagging goat tail
-        addBox(0, pelvisY + 0.04 * s, 0, 0.42 * s, 0.24 * s, 0.28 * s, coatMain, coatEm);
+        addBox(0, pelvisY + 0.04 * s, 0, 0.42 * s, 0.24 * s, 0.28 * s, furMain, coatEm);
         const wag = isDead ? 0 : Math.sin(time * 6.0 + goat.seed) * 0.12 * s;
-        addTube([0, pelvisY + 0.04 * s, -0.12 * s], [wag, pelvisY + 0.14 * s, -0.32 * s], 0.06 * s, 0.025 * s, coatDark, 4);
+        addTube([0, pelvisY + 0.04 * s, -0.12 * s], [wag, pelvisY + 0.14 * s, -0.32 * s], 0.06 * s, 0.025 * s, furDark, 4);
 
         // Human upper torso & shoulders
         if (isDoe) {
-            // Female Satyr: properly covered in a top matching the goat's own coat colors + low-poly angular PS1 chest
-            const topCol = coatMain;
-            const topDark = coatDark;
-            const beltCol = coatPat;
+            // Female Satyr: covered in a goat-colored wool top (contrasted from skin) + single PS1 wedge chest
+            const topCol = furMain;
+            const topDark = furDark;
+            const beltCol = contrastFromSkin(coatPat, skinMain, 0.44);
             addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.145 * s, 0.195 * s, topCol, 6, coatEm);
             addBox(0, chestY - 0.03 * s, 0.01 * s, 0.40 * s, 0.17 * s, 0.21 * s, topCol, coatEm);
-            // Covered shoulder straps & waist belt
             for (const side of [-1, 1]) {
                 addBox(side * 0.13 * s, chestY + 0.06 * s, 0.01 * s, 0.075 * s, 0.08 * s, 0.19 * s, topDark, coatEm);
-                // Classic 1996 PS1 Lara Croft low-poly triangular/pyramid bust (fully covered in goat-colored top)
-                const cx = side * 0.095 * s;
-                const cy = chestY - 0.055 * s;
-                const cz = 0.115 * s;
-                const apex = [cx, cy - 0.01 * s, cz + 0.145 * s];
-                const bl = [cx - 0.082 * s, cy - 0.075 * s, cz];
-                const br = [cx + 0.082 * s, cy - 0.075 * s, cz];
-                const tr = [cx + 0.075 * s, cy + 0.075 * s, cz];
-                const tl = [cx - 0.075 * s, cy + 0.075 * s, cz];
-                addTri(tl, tr, apex, topCol, coatEm);
-                addTri(tr, br, apex, topDark, coatEm);
-                addTri(br, bl, apex, topDark, coatEm);
-                addTri(bl, tl, apex, topCol, coatEm);
             }
+            addChestWedge(chestY - 0.055 * s, 0.115 * s, 0.185 * s, 0.08 * s, 0.125 * s, topCol, topDark, coatEm);
             addBox(0, pelvisY + 0.14 * s, 0.0, 0.36 * s, 0.07 * s, 0.26 * s, beltCol);
         } else {
             addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.17 * s, 0.22 * s, skinMain, 6);
@@ -225,15 +237,15 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         // Human neck, head, hair, pointed ears & curled goat horns
         addTube([0, chestY + 0.06 * s, 0], [0, headY - 0.10 * s, 0], 0.08 * s, 0.075 * s, skinDark, 5);
         addBox(0, headY, 0.02 * s, 0.26 * s, 0.30 * s, 0.26 * s, skinMain);
-        addBox(0, headY + 0.13 * s, -0.01 * s, 0.28 * s, 0.10 * s, 0.28 * s, coatDark);
+        addBox(0, headY + 0.13 * s, -0.01 * s, 0.28 * s, 0.10 * s, 0.28 * s, furDark);
         if (isDoe) {
             // Classic Lara Croft braided ponytail down the back
             const bSway = isDead ? 0 : Math.sin(time * 2.6 + goat.seed) * 0.04 * s;
             const b0 = [0, headY + 0.05 * s, -0.14 * s];
             const b1 = [bSway, headY - 0.16 * s, -0.22 * s];
             const b2 = [bSway * 1.6, headY - 0.38 * s, -0.20 * s];
-            addTube(b0, b1, 0.062 * s, 0.048 * s, coatDark, 4);
-            addTube(b1, b2, 0.046 * s, 0.022 * s, coatDark, 4);
+            addTube(b0, b1, 0.062 * s, 0.048 * s, furDark, 4);
+            addTube(b1, b2, 0.046 * s, 0.022 * s, furDark, 4);
         }
         // Eyes, nose, pointed ears, horns (and goatee ONLY on male satyrs)
         for (const side of [-1, 1]) {
@@ -249,7 +261,7 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         }
         addBox(0, headY - 0.01 * s, 0.16 * s, 0.045 * s, 0.07 * s, 0.05 * s, skinDark);
         if (!isDoe) {
-            addTube([0, headY - 0.14 * s, 0.12 * s], [0, headY - 0.26 * s, 0.14 * s], 0.055 * s, 0.015 * s, coatDark, 4);
+            addTube([0, headY - 0.14 * s, 0.12 * s], [0, headY - 0.26 * s, 0.14 * s], 0.055 * s, 0.015 * s, furDark, 4);
         }
         return tris;
     }
@@ -260,22 +272,25 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         const sashCol  = isDead ? [132, 108, 72] : [238, 156, 32];
         const goldCol  = isDead ? [148, 132, 86] : [255, 224, 96];
         const goldEm   = isDead ? 0.05 : 0.90;
+        // Distinct rich fur & garment color contrasted from human skin
+        const furMain  = isDead ? coatMain : contrastFromSkin(coatMain, skinMain, 0.50);
+        const furDark  = [Math.max(16, Math.round(furMain[0] * 0.74)), Math.max(14, Math.round(furMain[1] * 0.72)), Math.max(12, Math.round(furMain[2] * 0.70))];
         const floatY   = isDead ? (groundY + 0.14) : (groundY + 0.44 + Math.sin(time * 2.1) * 0.08);
         const waistY   = floatY + 0.14 * s;
         const chestY   = waistY + 0.44 * s;
         const headY    = chestY + 0.32 * s;
 
         // 1. CROSS-LEGGED GOAT LOWER HALF (BUDDHA LOTUS POSE)
-        addBox(0, floatY + 0.04 * s, 0, 0.54 * s, 0.20 * s, 0.38 * s, coatMain, 0.12);
+        addBox(0, floatY + 0.04 * s, 0, 0.54 * s, 0.20 * s, 0.38 * s, furMain, 0.10);
         // Tufted goat tail resting behind
-        addTube([0, floatY + 0.04 * s, -0.18 * s], [0, floatY + 0.10 * s, -0.34 * s], 0.055 * s, 0.025 * s, coatDark, 4);
+        addTube([0, floatY + 0.04 * s, -0.18 * s], [0, floatY + 0.10 * s, -0.34 * s], 0.055 * s, 0.025 * s, furDark, 4);
         // Left & right shaggy goat thighs splayed out, shins folded/crossed in front, cloven hooves resting on opposite thighs
         for (const side of [-1, 1]) {
             const hip   = [side * 0.18 * s, floatY + 0.02 * s, 0.02 * s];
             const knee  = [side * 0.50 * s, floatY - 0.02 * s, 0.22 * s];
             const ankle = [-side * 0.14 * s, floatY + (side < 0 ? 0.05 : 0.09) * s, 0.32 * s];
-            addTube(hip, knee, 0.12 * s, 0.10 * s, coatMain, 5, 0.10);
-            addTube(knee, ankle, 0.095 * s, 0.072 * s, coatDark, 5, 0.10);
+            addTube(hip, knee, 0.12 * s, 0.10 * s, furMain, 5, 0.08);
+            addTube(knee, ankle, 0.095 * s, 0.072 * s, furDark, 5, 0.08);
             // Cloven hoof tucked cleanly into lotus pose
             addBox(ankle[0] - side * 0.04 * s, ankle[1] + 0.01 * s, ankle[2] + 0.03 * s, 0.11 * s, 0.08 * s, 0.12 * s, hoofCol);
             addBox(ankle[0] - side * 0.04 * s, ankle[1] + 0.05 * s, ankle[2] + 0.03 * s, 0.09 * s, 0.03 * s, 0.10 * s, goldCol, goldEm * 0.5);
@@ -283,26 +298,15 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
 
         // 2. MEDITATING HUMAN UPPER HALF + SAFFRON MONK SASH
         if (isDoe) {
-            // Female Enlightened Goat: covered in a top matching the goat's own coat colors + low-poly angular PS1 chest
-            const topCol = coatMain;
-            const topDark = coatDark;
-            addTube([0, waistY, 0], [0, chestY, 0], 0.15 * s, 0.20 * s, topCol, 6, 0.12);
-            addBox(0, chestY - 0.03 * s, 0.01 * s, 0.42 * s, 0.17 * s, 0.21 * s, topCol, 0.12);
+            // Female Enlightened Goat: covered in a goat-colored wool top (contrasted from skin) + single PS1 wedge chest
+            const topCol = furMain;
+            const topDark = furDark;
+            addTube([0, waistY, 0], [0, chestY, 0], 0.15 * s, 0.20 * s, topCol, 6, 0.10);
+            addBox(0, chestY - 0.03 * s, 0.01 * s, 0.42 * s, 0.17 * s, 0.21 * s, topCol, 0.10);
             for (const side of [-1, 1]) {
-                addBox(side * 0.13 * s, chestY + 0.06 * s, 0.01 * s, 0.075 * s, 0.08 * s, 0.19 * s, topDark, 0.12);
-                const cx = side * 0.095 * s;
-                const cy = chestY - 0.055 * s;
-                const cz = 0.115 * s;
-                const apex = [cx, cy - 0.01 * s, cz + 0.145 * s];
-                const bl = [cx - 0.082 * s, cy - 0.075 * s, cz];
-                const br = [cx + 0.082 * s, cy - 0.075 * s, cz];
-                const tr = [cx + 0.075 * s, cy + 0.075 * s, cz];
-                const tl = [cx - 0.075 * s, cy + 0.075 * s, cz];
-                addTri(tl, tr, apex, topCol, 0.12);
-                addTri(tr, br, apex, topDark, 0.12);
-                addTri(br, bl, apex, topDark, 0.12);
-                addTri(bl, tl, apex, topCol, 0.12);
+                addBox(side * 0.13 * s, chestY + 0.06 * s, 0.01 * s, 0.075 * s, 0.08 * s, 0.19 * s, topDark, 0.10);
             }
+            addChestWedge(chestY - 0.055 * s, 0.115 * s, 0.185 * s, 0.08 * s, 0.125 * s, topCol, topDark, 0.10);
         } else {
             addTube([0, waistY, 0], [0, chestY, 0], 0.18 * s, 0.23 * s, skinMain, 6, 0.08);
             addBox(0, chestY - 0.02 * s, 0.01 * s, 0.48 * s, 0.18 * s, 0.24 * s, skinMain, 0.08);
