@@ -282,20 +282,43 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         }
 
         // 2. MEDITATING HUMAN UPPER HALF + SAFFRON MONK SASH
-        addTube([0, waistY, 0], [0, chestY, 0], 0.18 * s, 0.23 * s, skinMain, 6, 0.08);
-        addBox(0, chestY - 0.02 * s, 0.01 * s, 0.48 * s, 0.18 * s, 0.24 * s, skinMain, 0.08);
+        if (isDoe) {
+            // Female Enlightened Goat: covered in a top matching the goat's own coat colors + low-poly angular PS1 chest
+            const topCol = coatMain;
+            const topDark = coatDark;
+            addTube([0, waistY, 0], [0, chestY, 0], 0.15 * s, 0.20 * s, topCol, 6, 0.12);
+            addBox(0, chestY - 0.03 * s, 0.01 * s, 0.42 * s, 0.17 * s, 0.21 * s, topCol, 0.12);
+            for (const side of [-1, 1]) {
+                addBox(side * 0.13 * s, chestY + 0.06 * s, 0.01 * s, 0.075 * s, 0.08 * s, 0.19 * s, topDark, 0.12);
+                const cx = side * 0.095 * s;
+                const cy = chestY - 0.055 * s;
+                const cz = 0.115 * s;
+                const apex = [cx, cy - 0.01 * s, cz + 0.145 * s];
+                const bl = [cx - 0.082 * s, cy - 0.075 * s, cz];
+                const br = [cx + 0.082 * s, cy - 0.075 * s, cz];
+                const tr = [cx + 0.075 * s, cy + 0.075 * s, cz];
+                const tl = [cx - 0.075 * s, cy + 0.075 * s, cz];
+                addTri(tl, tr, apex, topCol, 0.12);
+                addTri(tr, br, apex, topDark, 0.12);
+                addTri(br, bl, apex, topDark, 0.12);
+                addTri(bl, tl, apex, topCol, 0.12);
+            }
+        } else {
+            addTube([0, waistY, 0], [0, chestY, 0], 0.18 * s, 0.23 * s, skinMain, 6, 0.08);
+            addBox(0, chestY - 0.02 * s, 0.01 * s, 0.48 * s, 0.18 * s, 0.24 * s, skinMain, 0.08);
+        }
         // Draped saffron monk sash across chest & waist
-        addTube([-0.22 * s, chestY + 0.08 * s, 0.09 * s], [0.20 * s, waistY + 0.02 * s, 0.12 * s], 0.075 * s, 0.085 * s, sashCol, 5, 0.22);
-        addTube([-0.22 * s, chestY + 0.08 * s, -0.09 * s], [0.20 * s, waistY + 0.02 * s, -0.10 * s], 0.070 * s, 0.080 * s, sashCol, 5, 0.18);
+        addTube([-0.22 * s, chestY + 0.08 * s, 0.11 * s], [0.20 * s, waistY + 0.02 * s, 0.13 * s], 0.065 * s, 0.075 * s, sashCol, 5, 0.22);
+        addTube([-0.22 * s, chestY + 0.08 * s, -0.09 * s], [0.20 * s, waistY + 0.02 * s, -0.10 * s], 0.065 * s, 0.075 * s, sashCol, 5, 0.18);
         addBox(0, waistY + 0.02 * s, 0.02 * s, 0.44 * s, 0.12 * s, 0.30 * s, sashCol, 0.18);
 
         // Arms bent gracefully in Buddha Dhyana meditation mudra (hands resting together in lap)
         for (const side of [-1, 1]) {
-            const sh = [side * 0.26 * s, chestY + 0.02 * s, 0.0];
-            const el = [side * 0.38 * s, waistY + 0.14 * s, 0.10 * s];
+            const sh = [side * (isDoe ? 0.23 : 0.26) * s, chestY + 0.02 * s, 0.0];
+            const el = [side * (isDoe ? 0.35 : 0.38) * s, waistY + 0.14 * s, 0.10 * s];
             const ha = [side * 0.08 * s, waistY + 0.08 * s, 0.28 * s];
-            addTube(sh, el, 0.070 * s, 0.058 * s, skinMain, 5, 0.08);
-            addTube(el, ha, 0.056 * s, 0.046 * s, skinDark, 5, 0.08);
+            addTube(sh, el, (isDoe ? 0.060 : 0.070) * s, (isDoe ? 0.050 : 0.058) * s, skinMain, 5, 0.08);
+            addTube(el, ha, (isDoe ? 0.048 : 0.056) * s, (isDoe ? 0.040 : 0.046) * s, skinDark, 5, 0.08);
             addBox(ha[0], ha[1], ha[2], 0.08 * s, 0.06 * s, 0.09 * s, skinMain, 0.12);
         }
         // Small radiant golden lotus orb hovering above cupped meditating palms
@@ -305,10 +328,18 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         }
 
         // Serene human head, closed meditating eyes, glowing golden third-eye (urna), topknot & golden goat horns
-        addTube([0, chestY + 0.06 * s, 0], [0, headY - 0.10 * s, 0], 0.085 * s, 0.08 * s, skinDark, 5, 0.08);
+        addTube([0, chestY + 0.06 * s, 0], [0, headY - 0.10 * s, 0], 0.08 * s, 0.075 * s, skinDark, 5, 0.08);
         addBox(0, headY, 0.02 * s, 0.26 * s, 0.29 * s, 0.25 * s, skinMain, 0.10);
-        // Buddha topknot (ushnisha)
+        // Buddha topknot (ushnisha) + braided ponytail on female Enlightened Goats
         addBox(0, headY + 0.17 * s, 0.0, 0.14 * s, 0.10 * s, 0.14 * s, [68, 52, 42]);
+        if (isDoe) {
+            const bSway = isDead ? 0 : Math.sin(time * 2.2 + goat.seed) * 0.035 * s;
+            const b0 = [0, headY + 0.05 * s, -0.13 * s];
+            const b1 = [bSway, headY - 0.16 * s, -0.18 * s];
+            const b2 = [bSway * 1.5, headY - 0.36 * s, -0.16 * s];
+            addTube(b0, b1, 0.058 * s, 0.044 * s, [68, 52, 42], 4);
+            addTube(b1, b2, 0.042 * s, 0.020 * s, [68, 52, 42], 4);
+        }
         // Glowing golden third eye (urna)
         addBox(0, headY + 0.07 * s, 0.155 * s, 0.036 * s, 0.036 * s, 0.02 * s, goldCol, goldEm);
         addBox(0, headY - 0.01 * s, 0.155 * s, 0.042 * s, 0.065 * s, 0.045 * s, skinDark);
