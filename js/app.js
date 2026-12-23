@@ -4,7 +4,7 @@ import {
     getGoatValue, getButcherYield, createMeatCut, createMincedMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
 } from './genetics.js?v=satyr1';
-import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=satyr1';
+import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=satyr2';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
 import { CozyAudio } from './cozyaudio.js?v=range1';
 

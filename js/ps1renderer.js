@@ -176,17 +176,44 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
         addTube([0, pelvisY + 0.04 * s, -0.12 * s], [wag, pelvisY + 0.14 * s, -0.32 * s], 0.06 * s, 0.025 * s, coatDark, 4);
 
         // Human upper torso & shoulders
-        addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.17 * s, 0.22 * s, skinMain, 6);
-        addBox(0, chestY - 0.02 * s, 0.01 * s, 0.46 * s, 0.18 * s, 0.24 * s, skinMain);
+        if (isDoe) {
+            // Female Satyr: properly covered in a classic PS1 teal tank top + leather belt + low-poly angular chest
+            const topCol = isDead ? [74, 92, 90] : [46, 138, 130];
+            const topDark = isDead ? [56, 70, 68] : [32, 104, 98];
+            const beltCol = isDead ? [74, 62, 50] : [96, 62, 36];
+            addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.145 * s, 0.195 * s, topCol, 6);
+            addBox(0, chestY - 0.03 * s, 0.01 * s, 0.40 * s, 0.17 * s, 0.21 * s, topCol);
+            // Covered shoulder straps & waist belt
+            for (const side of [-1, 1]) {
+                addBox(side * 0.13 * s, chestY + 0.06 * s, 0.01 * s, 0.075 * s, 0.08 * s, 0.19 * s, topDark);
+                // Classic 1996 PS1 Lara Croft low-poly triangular/pyramid bust (fully covered in teal top)
+                const cx = side * 0.095 * s;
+                const cy = chestY - 0.055 * s;
+                const cz = 0.115 * s;
+                const apex = [cx, cy - 0.01 * s, cz + 0.145 * s];
+                const bl = [cx - 0.082 * s, cy - 0.075 * s, cz];
+                const br = [cx + 0.082 * s, cy - 0.075 * s, cz];
+                const tr = [cx + 0.075 * s, cy + 0.075 * s, cz];
+                const tl = [cx - 0.075 * s, cy + 0.075 * s, cz];
+                addTri(tl, tr, apex, topCol);
+                addTri(tr, br, apex, topDark);
+                addTri(br, bl, apex, topDark);
+                addTri(bl, tl, apex, topCol);
+            }
+            addBox(0, pelvisY + 0.14 * s, 0.0, 0.36 * s, 0.07 * s, 0.26 * s, beltCol);
+        } else {
+            addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.17 * s, 0.22 * s, skinMain, 6);
+            addBox(0, chestY - 0.02 * s, 0.01 * s, 0.46 * s, 0.18 * s, 0.24 * s, skinMain);
+        }
         // Human arms swinging + pan-flute in right hand
         for (const side of [-1, 1]) {
             const swing = isWalking ? Math.sin(walkPhase + (side < 0 ? Math.PI : 0)) * 0.20 * s : Math.sin(time * 2.2 + side) * 0.05 * s;
-            const sh = [side * 0.26 * s, chestY + 0.02 * s, 0];
-            const el = [side * 0.34 * s, chestY - 0.22 * s, 0.04 * s + swing * 0.5];
-            const ha = [side * 0.28 * s, chestY - 0.42 * s, 0.16 * s + swing];
-            addTube(sh, el, 0.072 * s, 0.060 * s, skinMain, 5);
-            addTube(el, ha, 0.058 * s, 0.048 * s, skinDark, 5);
-            addBox(ha[0], ha[1], ha[2], 0.08 * s, 0.08 * s, 0.08 * s, skinMain);
+            const sh = [side * (isDoe ? 0.23 : 0.26) * s, chestY + 0.02 * s, 0];
+            const el = [side * (isDoe ? 0.31 : 0.34) * s, chestY - 0.22 * s, 0.04 * s + swing * 0.5];
+            const ha = [side * (isDoe ? 0.25 : 0.28) * s, chestY - 0.42 * s, 0.16 * s + swing];
+            addTube(sh, el, (isDoe ? 0.062 : 0.072) * s, (isDoe ? 0.052 : 0.060) * s, skinMain, 5);
+            addTube(el, ha, (isDoe ? 0.050 : 0.058) * s, (isDoe ? 0.042 : 0.048) * s, skinDark, 5);
+            addBox(ha[0], ha[1], ha[2], 0.075 * s, 0.075 * s, 0.075 * s, skinMain);
             if (side === 1 && !isDead) {
                 // Tiny wooden pan-flute
                 for (let r = 0; r < 4; r++) {
@@ -195,11 +222,20 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
                 }
             }
         }
-        // Human neck, head, hair, pointed ears, goatee & curled goat horns
-        addTube([0, chestY + 0.06 * s, 0], [0, headY - 0.10 * s, 0], 0.085 * s, 0.08 * s, skinDark, 5);
+        // Human neck, head, hair, pointed ears & curled goat horns
+        addTube([0, chestY + 0.06 * s, 0], [0, headY - 0.10 * s, 0], 0.08 * s, 0.075 * s, skinDark, 5);
         addBox(0, headY, 0.02 * s, 0.26 * s, 0.30 * s, 0.26 * s, skinMain);
         addBox(0, headY + 0.13 * s, -0.01 * s, 0.28 * s, 0.10 * s, 0.28 * s, coatDark);
-        // Eyes, nose, goatee, pointed ears
+        if (isDoe) {
+            // Classic Lara Croft braided ponytail down the back
+            const bSway = isDead ? 0 : Math.sin(time * 2.6 + goat.seed) * 0.04 * s;
+            const b0 = [0, headY + 0.05 * s, -0.14 * s];
+            const b1 = [bSway, headY - 0.16 * s, -0.22 * s];
+            const b2 = [bSway * 1.6, headY - 0.38 * s, -0.20 * s];
+            addTube(b0, b1, 0.062 * s, 0.048 * s, coatDark, 4);
+            addTube(b1, b2, 0.046 * s, 0.022 * s, coatDark, 4);
+        }
+        // Eyes, nose, pointed ears, horns (and goatee ONLY on male satyrs)
         for (const side of [-1, 1]) {
             addBox(side * 0.065 * s, headY + 0.03 * s, 0.155 * s, 0.045 * s, 0.035 * s, 0.02 * s, [240, 238, 228]);
             addBox(side * 0.065 * s, headY + 0.03 * s, 0.166 * s, 0.024 * s, 0.024 * s, 0.015 * s, [28, 24, 24]);
@@ -212,7 +248,9 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
             addTube(h1, h2, 0.034 * s, 0.014 * s, hornTip, 4, dna.hornGlow * 0.5);
         }
         addBox(0, headY - 0.01 * s, 0.16 * s, 0.045 * s, 0.07 * s, 0.05 * s, skinDark);
-        addTube([0, headY - 0.14 * s, 0.12 * s], [0, headY - 0.26 * s, 0.14 * s], 0.055 * s, 0.015 * s, coatDark, 4);
+        if (!isDoe) {
+            addTube([0, headY - 0.14 * s, 0.12 * s], [0, headY - 0.26 * s, 0.14 * s], 0.055 * s, 0.015 * s, coatDark, 4);
+        }
         return tris;
     }
 
