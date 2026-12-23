@@ -933,6 +933,136 @@ export class PS1Renderer {
         this.projectAndDrawTris(tris, 0, 296, 320, 220, 4.35, scaleSize * 1.32, cx, cy, rotAngleY, tiltX, -0.14);
     }
 
+    renderButcheredGoat3D(goat, time, state, cx, cy, scaleSize = 112) {
+        // Freeze idle animation slightly so the carcass lies still on the butcher block
+        const stillGoat = { ...goat, dead: false };
+        const rawTris = buildGoatGeometry(stillGoat, time * 0.25, null);
+
+        const dna = goat.dna;
+        const growth = Math.max(0.08, Math.min(1.0, goat.growth ?? 1.0));
+        const s = 0.48 + 0.52 * growth;
+        const sil = dna.silhouette || 'standard';
+        const lenMul = sil === 'pygmy' ? 0.80 : (sil === 'longneck' ? 0.96 : 1.0);
+        const widMul = (sil === 'pygmy' ? 1.18 : (sil === 'longneck' ? 0.88 : 1.0)) * (dna.gender === 'buck' ? 1.08 : 0.96);
+        const legMul = sil === 'pygmy' ? 0.68 : (sil === 'longneck' ? 1.15 : 1.0);
+        const bodyLen = (dna.bodyLen || 1.05) * lenMul * s;
+        const bodyW   = (dna.bodyWidth || 0.42) * widMul * s;
+        const bodyH   = bodyW * 0.90;
+        const legH    = (dna.legHeight || 0.64) * legMul * s;
+        const torsoY  = -0.92 + legH + bodyH * 0.68;
+
+        // 3D Z-plane cut boundaries aligned with exact torso polygon ring seams!
+        // (+Z is head/left when rotAngleY = -PI/2; -Z is rump/right)
+        const zCutHead   =  bodyLen * 0.44;
+        const zCutRibs   =  0.0;
+        const zCutHaunch = -bodyLen * 0.32;
+
+        const skinProg = state.skinProgress || 0;
+        const sepHead = state.sepHead || 0;
+        const sepShoulder = state.sepShoulder || 0;
+        const sepHaunch = state.sepHaunch || 0;
+        const peelZ = (bodyLen * 0.56) - skinProg * (bodyLen * 1.24);
+
+        const outTris = [];
+        const addCap = (zPos, rx, ry, cyCap, shiftZ, shiftY, faceSign) => {
+            const sides = 8;
+            const center = [0, cyCap + shiftY, zPos + shiftZ];
+            for (let i = 0; i < sides; i++) {
+                const a0 = (i / sides) * Math.PI * 2;
+                const a1 = ((i + 1) / sides) * Math.PI * 2;
+                const p0 = [Math.cos(a0) * rx, cyCap + Math.sin(a0) * ry + shiftY, zPos + shiftZ];
+                const p1 = [Math.cos(a1) * rx, cyCap + Math.sin(a1) * ry + shiftY, zPos + shiftZ];
+                const b0 = [Math.cos(a0) * rx * 0.28, cyCap + Math.sin(a0) * ry * 0.28 + shiftY, zPos + shiftZ + faceSign * 0.015];
+                const b1 = [Math.cos(a1) * rx * 0.28, cyCap + Math.sin(a1) * ry * 0.28 + shiftY, zPos + shiftZ + faceSign * 0.015];
+                const bCenter = [0, cyCap + shiftY, zPos + shiftZ + faceSign * 0.018];
+                // Outer crimson meat cross-section
+                outTris.push({ v0: center, v1: faceSign > 0 ? p0 : p1, v2: faceSign > 0 ? p1 : p0, col: i % 2 === 0 ? [196, 38, 38] : [156, 22, 22], emissive: 0.12 });
+                // Inner bright white bone marrow cross-section
+                outTris.push({ v0: bCenter, v1: faceSign > 0 ? b0 : b1, v2: faceSign > 0 ? b1 : b0, col: [248, 238, 218], emissive: 0.20 });
+            }
+        };
+
+        for (let i = 0; i < rawTris.length; i++) {
+            const tr = rawTris[i];
+            const cz = (tr.v0[2] + tr.v1[2] + tr.v2[2]) / 3;
+            const cyT = (tr.v0[1] + tr.v1[1] + tr.v2[1]) / 3;
+            const cxT = (tr.v0[0] + tr.v1[0] + tr.v2[0]) / 3;
+
+            // Determine which anatomical primal cut this 3D triangle belongs to
+            let dz = 0, dy = 0, roll = 0;
+            if (cz > zCutHead) {
+                dz = 0.44 * sepHead;
+                dy = -0.14 * sepHead;
+                roll = 0.24 * sepHead;
+            } else if (cz > zCutRibs) {
+                dz = 0.18 * sepShoulder;
+                dy = -0.07 * sepShoulder;
+            } else if (cz > zCutHaunch) {
+                dz = 0;
+                dy = 0.06 * sepHaunch;
+            } else {
+                dz = -0.34 * sepHaunch;
+                dy = -0.06 * sepHaunch;
+            }
+
+            // Procedural 3D Meat & Rib Texture Overlay right onto the actual 3D goat mesh!
+            // Keep eyes, golden wheels, hooves, and emissive mutations intact; retexture coat/torso/legs into raw meat!
+            let col = tr.col;
+            let em = tr.emissive;
+            const isBodyZone = cz <= zCutHead + 0.06 && cyT > -0.82;
+            const isSpecialFeature = em >= 0.42 || (col[0] < 55 && col[1] < 48 && col[2] < 42);
+            if (skinProg > 0.01 && isBodyZone && !isSpecialFeature && cz >= peelZ) {
+                if (skinProg < 0.99 && Math.abs(cz - peelZ) < 0.10) {
+                    // Curled-back leather/hide underside right along the skinning knife edge!
+                    col = [236, 200, 158];
+                    em = 0.08;
+                } else if (cyT > torsoY + bodyH * 0.54) {
+                    // Pale pink/cream dorsal fat cap along the back & loin
+                    col = [240, 198, 186];
+                    em = 0.06;
+                } else if (cz <= zCutRibs + 0.06 && cz >= zCutHaunch - 0.06 && Math.abs(cxT) > bodyW * 0.35 && cyT > torsoY - bodyH * 0.45 && (i % 3 === 0)) {
+                    // Exposed creamy-white 3D ribcage bone facets across the flank!
+                    col = [244, 234, 210];
+                    em = 0.16;
+                } else {
+                    // Marbled crimson/ruby raw muscle facets
+                    const hash = Math.abs(Math.sin(cz * 17.3 + cyT * 23.1 + cxT * 11.7));
+                    if (hash > 0.78) col = [236, 166, 158];      // fat marbling streak
+                    else if (hash > 0.38) col = [202, 44, 44];   // bright raw meat
+                    else col = [148, 22, 22];                    // deep crimson muscle
+                    em = 0.08;
+                }
+            }
+
+            const xf = (v) => {
+                let p = v;
+                if (roll !== 0) {
+                    const pivot = [0, torsoY + 0.1, zCutHead];
+                    p = vAdd(rotX(vSub(p, pivot), roll), pivot);
+                }
+                return [p[0], p[1] + dy, p[2] + dz];
+            };
+            outTris.push({ v0: xf(tr.v0), v1: xf(tr.v1), v2: xf(tr.v2), col, emissive: em });
+        }
+
+        // Inject 3D meat + bone cross-section caps onto separated cut planes!
+        if (sepHead > 0.04) {
+            addCap(zCutHead, bodyW * 0.44, bodyH * 0.44, torsoY + bodyH * 0.28, 0.42 * sepHead, -0.14 * sepHead, -1);
+            addCap(zCutHead, bodyW * 0.48, bodyH * 0.48, torsoY + bodyH * 0.22, 0.16 * sepShoulder, -0.08 * sepShoulder, 1);
+        }
+        if (sepShoulder > 0.04) {
+            addCap(zCutRibs, bodyW * 0.88, bodyH * 0.84, torsoY, 0.16 * sepShoulder, -0.08 * sepShoulder, -1);
+            addCap(zCutRibs, bodyW * 0.88, bodyH * 0.84, torsoY, 0, 0.06 * sepHaunch, 1);
+        }
+        if (sepHaunch > 0.04) {
+            addCap(zCutHaunch, bodyW * 0.86, bodyH * 0.82, torsoY, 0, 0.06 * sepHaunch, -1);
+            addCap(zCutHaunch, bodyW * 0.86, bodyH * 0.82, torsoY, -0.34 * sepHaunch, -0.06 * sepHaunch, 1);
+        }
+
+        // Render side-on (-PI/2 so head +Z is left, rump -Z is right) with subtle top-down 3D angle!
+        this.projectAndDrawTris(outTris, 28, 116, 264, 244, 4.35, scaleSize * 1.24, cx, cy, -Math.PI / 2, 0.24, -0.14);
+    }
+
     renderInViewport(goat, rotAngleY, tiltX, time, vx, vy, vw, vh, options = {}) {
         const ctx = this.ctx;
         const isThumb = !!options.isThumb;

@@ -4,9 +4,9 @@ import {
     getGoatValue, getButcherYield, GOAT_TYPES, GENDERS, TONICS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
 } from './genetics.js';
-import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js';
+import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dbutcher';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
-import { CozyAudio } from './cozyaudio.js';
+import { CozyAudio } from './cozyaudio.js?v=3dbutcher';
 
 const W = 320;
 const H = 520;
@@ -2096,228 +2096,15 @@ class PS1GoatPastureGame {
             drawPixelText(ctx, 'HIDE', hx + 21, hy + 19, '#e6c982', 1, 'center');
         }
 
-        // Peel X boundary: left of peelX is raw skinned meat, right of peelX still has woolly hide
-        const peelX = 86 + bg.skinProgress * 176;
-        const mut = bg.goat.dna.mutation || 'none';
-        const coatCol = bg.coatCol;
-        const coatDark = bg.coatDark;
+        // Render the ACTUAL 3D GOAT MODEL on the butcher block with real-time meat retexturing & 3D piece splitting!
+        this.renderer.renderButcheredGoat3D(bg.goat, this.time, bg, 160, 266, 112);
 
-        // Helper to draw hide overlay clipped to unskinned portion (x >= peelX)
-        const drawHideOverlay = (rx, ry, rw, rh) => {
-            if (bg.skinProgress >= 0.99) return;
-            const startX = Math.max(rx, Math.round(peelX));
-            const endX = rx + rw;
-            if (endX <= startX) return;
-            ctx.fillStyle = coatCol;
-            ctx.fillRect(startX, ry, endX - startX, rh);
-            ctx.fillStyle = coatDark;
-            ctx.fillRect(startX, ry + rh - 10, endX - startX, 10);
-            // Curled-back leather edge right at peelX while dragging!
-            if (bg.skinProgress > 0.02 && startX <= rx + rw && startX >= rx) {
-                ctx.fillStyle = '#e8c4a0';
-                ctx.fillRect(startX - 3, ry + 1, 4, rh - 2);
-                ctx.fillStyle = coatDark;
-                ctx.fillRect(startX + 1, ry, 2, rh);
-            }
-        };
-
-        // -----------------------------------------------------------------
-        // PIECE 1: GOAT HEAD & HORNS (detaches & slides left on Cut 2)
-        // -----------------------------------------------------------------
-        {
-            const dx = Math.round(-18 * bg.sepHead);
-            const dy = Math.round(10 * bg.sepHead);
-            const hx = 64 + dx, hy = 204 + dy;
-            // Neck base connecting to shoulder
-            ctx.fillStyle = bg.skinProgress >= 0.2 ? '#a62626' : coatDark;
-            ctx.fillRect(hx + 28, hy + 10, 16, 30);
-            // Horns
-            ctx.fillStyle = bg.hornCol;
-            ctx.fillRect(hx + 18, hy - 14, 6, 16);
-            ctx.fillRect(hx + 22, hy - 20, 10, 7);
-            ctx.fillRect(hx + 28, hy - 24, 8, 5);
-            // Ear
-            ctx.fillStyle = coatDark;
-            ctx.fillRect(hx + 22, hy + 2, 10, 6);
-            // Skull & Muzzle
-            ctx.fillStyle = coatCol;
-            ctx.fillRect(hx + 6, hy + 2, 28, 28);
-            ctx.fillRect(hx - 4, hy + 14, 14, 16);
-            ctx.fillStyle = coatDark;
-            ctx.fillRect(hx - 4, hy + 24, 34, 6);
-            // Closed X eye & nostril
-            ctx.fillStyle = '#1f1612';
-            ctx.fillRect(hx + 12, hy + 10, 2, 2);
-            ctx.fillRect(hx + 16, hy + 10, 2, 2);
-            ctx.fillRect(hx + 14, hy + 12, 2, 2);
-            ctx.fillRect(hx + 12, hy + 14, 2, 2);
-            ctx.fillRect(hx + 16, hy + 14, 2, 2);
-            ctx.fillRect(hx - 1, hy + 19, 3, 2);
-            // Beard (or Cthulhu tentacles!)
-            if (mut === 'tentacle_beard' || mut === 'void_wings') {
-                ctx.fillStyle = '#3c8f78';
-                for (let t = 0; t < 3; t++) {
-                    const wave = Math.round(Math.sin(this.time * 5 + t) * 2);
-                    ctx.fillRect(hx + 2 + t * 5, hy + 30, 3, 14 + wave);
-                }
-            } else {
-                ctx.fillStyle = coatDark;
-                ctx.fillRect(hx + 4, hy + 30, 8, 10);
-            }
-            // Severed neck raw cross-section when beheaded!
-            if (bg.sepHead > 0.05) {
-                ctx.fillStyle = '#7d1717';
-                ctx.fillRect(hx + 41, hy + 11, 6, 28);
-                ctx.fillStyle = '#d44242';
-                ctx.fillRect(hx + 42, hy + 13, 4, 24);
-                ctx.fillStyle = '#f5ecd7';
-                ctx.fillRect(hx + 43, hy + 21, 3, 6);
-            }
-            if (bg.cuts[1].done) {
-                drawPixelText(ctx, 'HEAD', hx + 18, hy + 46, '#e6c982', 1, 'center');
-            }
-        }
-
-        // -----------------------------------------------------------------
-        // PIECE 2: FRONT SHOULDER / CHUCK (separates left-down on Cut 3)
-        // -----------------------------------------------------------------
-        {
-            const dx = Math.round(-8 * bg.sepShoulder);
-            const dy = Math.round(8 * bg.sepShoulder);
-            const sx0 = 108 + dx, sy0 = 204 + dy, sw = 54, sh = 58;
-            // Front leg & hoof
-            ctx.fillStyle = bg.skinProgress >= 0.4 ? '#b83232' : coatDark;
-            ctx.fillRect(sx0 + 14, sy0 + sh - 2, 12, 26);
-            ctx.fillStyle = '#241c17';
-            ctx.fillRect(sx0 + 13, sy0 + sh + 22, 14, 7);
-            // Raw marbled shoulder meat
-            ctx.fillStyle = '#8f1e1e';
-            ctx.fillRect(sx0, sy0, sw, sh);
-            ctx.fillStyle = '#c43b3b';
-            ctx.fillRect(sx0 + 3, sy0 + 4, sw - 6, sh - 10);
-            // Pale fat marbling & shoulder blade bone
-            ctx.fillStyle = '#f0b8ae';
-            ctx.fillRect(sx0 + 10, sy0 + 14, 28, 3);
-            ctx.fillRect(sx0 + 16, sy0 + 30, 24, 2);
-            ctx.fillStyle = '#f2e6cf';
-            ctx.fillRect(sx0 + 14, sy0 + 20, 14, 6);
-            // Unskinned hide overlay
-            drawHideOverlay(sx0, sy0, sw, sh);
-            // Exposed bone cross-sections when cut
-            if (bg.sepHead > 0.05) {
-                ctx.fillStyle = '#751515';
-                ctx.fillRect(sx0, sy0 + 10, 5, 32);
-                ctx.fillStyle = '#f5ecd7';
-                ctx.fillRect(sx0 + 1, sy0 + 21, 3, 6);
-            }
-            if (bg.sepShoulder > 0.05) {
-                ctx.fillStyle = '#751515';
-                ctx.fillRect(sx0 + sw - 5, sy0 + 4, 5, sh - 8);
-                ctx.fillStyle = '#f5ecd7';
-                ctx.fillRect(sx0 + sw - 4, sy0 + 14, 3, 5);
-                ctx.fillRect(sx0 + sw - 4, sy0 + 32, 3, 5);
-            }
-            if (bg.cuts[2].done) {
-                drawPixelText(ctx, 'SHOULDER', sx0 + sw / 2, sy0 + sh + 34, '#ffd66b', 1, 'center');
-            }
-        }
-
-        // -----------------------------------------------------------------
-        // PIECE 3: RIB RACK & LOIN (middle cut with exposed white ribs!)
-        // -----------------------------------------------------------------
-        {
-            const dx = 0;
-            const dy = Math.round(-6 * bg.sepHaunch);
-            const rx0 = 162 + dx, ry0 = 204 + dy, rw = 50, rh = 56;
-            // Raw ribcage & loin meat
-            ctx.fillStyle = '#8a1b1b';
-            ctx.fillRect(rx0, ry0, rw, rh);
-            ctx.fillStyle = '#bf3636';
-            ctx.fillRect(rx0 + 2, ry0 + 6, rw - 4, rh - 10);
-            // Pale top loin fat cap
-            ctx.fillStyle = '#f2c8bc';
-            ctx.fillRect(rx0 + 2, ry0 + 2, rw - 4, 5);
-            // 5 curved white rib bones across the torso!
-            for (let r = 0; r < 5; r++) {
-                const rbx = rx0 + 6 + r * 9;
-                ctx.fillStyle = '#f5ecd7';
-                ctx.fillRect(rbx, ry0 + 12, 4, 34);
-                ctx.fillStyle = '#d4c3a3';
-                ctx.fillRect(rbx + 2, ry0 + 14, 2, 32);
-            }
-            // Body-eye mutation embedded right in the flank meat!
-            if (mut === 'body_eyes' || mut === 'void_wings') {
-                for (let e = 0; e < 2; e++) {
-                    const ex = rx0 + 12 + e * 22, ey = ry0 + 26;
-                    ctx.fillStyle = '#ffd66b';
-                    ctx.fillRect(ex - 4, ey - 3, 9, 7);
-                    ctx.fillStyle = '#17110d';
-                    ctx.fillRect(ex - 1, ey - 2, 3, 5);
-                }
-            } else if (mut === 'seraph_wings' || mut === 'ophanim_wheels') {
-                ctx.fillStyle = '#ffd66b';
-                ctx.fillRect(rx0 + 10, ry0 - 6, 30, 5);
-                ctx.fillStyle = '#fff5cc';
-                ctx.fillRect(rx0 + 14, ry0 - 9, 22, 3);
-            }
-            // Unskinned hide overlay
-            drawHideOverlay(rx0, ry0, rw, rh);
-            // Exposed loin bone cross-sections
-            if (bg.sepShoulder > 0.05) {
-                ctx.fillStyle = '#701313';
-                ctx.fillRect(rx0, ry0 + 4, 4, rh - 8);
-                ctx.fillStyle = '#f5ecd7';
-                ctx.fillRect(rx0 + 1, ry0 + 12, 2, 6);
-            }
-            if (bg.sepHaunch > 0.05) {
-                ctx.fillStyle = '#701313';
-                ctx.fillRect(rx0 + rw - 4, ry0 + 4, 4, rh - 8);
-                ctx.fillStyle = '#f5ecd7';
-                ctx.fillRect(rx0 + rw - 3, ry0 + 14, 2, 6);
-            }
-            if (bg.cuts[3].done) {
-                drawPixelText(ctx, 'RIB RACK', rx0 + rw / 2, ry0 + rh + 12, '#ffd66b', 1, 'center');
-            }
-        }
-
-        // -----------------------------------------------------------------
-        // PIECE 4: HIND HAUNCH / LEG ROAST (separates right on Cut 4)
-        // -----------------------------------------------------------------
-        {
-            const dx = Math.round(14 * bg.sepHaunch);
-            const dy = Math.round(6 * bg.sepHaunch);
-            const qx0 = 212 + dx, qy0 = 204 + dy, qw = 42, qh = 58;
-            // Tail stub
-            ctx.fillStyle = bg.skinProgress >= 0.9 ? '#b83232' : coatCol;
-            ctx.fillRect(qx0 + qw - 2, qy0 + 6, 9, 6);
-            // Hind leg & hoof
-            ctx.fillStyle = bg.skinProgress >= 0.85 ? '#b83232' : coatDark;
-            ctx.fillRect(qx0 + 18, qy0 + qh - 2, 12, 26);
-            ctx.fillStyle = '#241c17';
-            ctx.fillRect(qx0 + 17, qy0 + qh + 22, 14, 7);
-            // Thick round haunch roast
-            ctx.fillStyle = '#8f1d1d';
-            ctx.fillRect(qx0, qy0, qw, qh);
-            ctx.fillStyle = '#c93f3f';
-            ctx.fillRect(qx0 + 3, qy0 + 5, qw - 6, qh - 10);
-            ctx.fillStyle = '#f2c8bc';
-            ctx.fillRect(qx0 + 4, qy0 + 2, qw - 8, 5);
-            // Unskinned hide overlay
-            drawHideOverlay(qx0, qy0, qw, qh);
-            // Classic bone-in roast cross-section (white femur bone + marrow dot!)
-            if (bg.sepHaunch > 0.05) {
-                ctx.fillStyle = '#6e1212';
-                ctx.fillRect(qx0, qy0 + 6, 8, qh - 12);
-                ctx.fillStyle = '#d94545';
-                ctx.fillRect(qx0 + 1, qy0 + 10, 6, qh - 20);
-                ctx.fillStyle = '#fff5e0';
-                ctx.fillRect(qx0 + 2, qy0 + 24, 5, 8);
-                ctx.fillStyle = '#701313';
-                ctx.fillRect(qx0 + 4, qy0 + 27, 2, 2);
-            }
-            if (bg.cuts[3].done) {
-                drawPixelText(ctx, 'HAUNCH', qx0 + qw / 2, qy0 + qh + 34, '#ffd66b', 1, 'center');
-            }
+        // Labels under each physically separated 3D cut
+        if (bg.cuts[1].done) drawPixelText(ctx, 'HEAD',     78,  326, '#e6c982', 1, 'center');
+        if (bg.cuts[2].done) drawPixelText(ctx, 'SHOULDER', 132, 336, '#ffd66b', 1, 'center');
+        if (bg.cuts[3].done) {
+            drawPixelText(ctx, 'RIB RACK', 184, 326, '#ffd66b', 1, 'center');
+            drawPixelText(ctx, 'HAUNCH',   238, 336, '#ffd66b', 1, 'center');
         }
 
         // Draw grade badges for completed cuts & pulsing guide for active cut
