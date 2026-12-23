@@ -4,9 +4,25 @@ import {
     getGoatValue, getButcherYield, createMeatCut, createMincedMeatCut, GOAT_TYPES, GENDERS, TONICS, INJECTIONS,
     COAT_TYPES, HORN_TYPES, MUTATION_TYPES, COLLAR_TYPES, ORBITER_TYPES, SILHOUETTES
 } from './genetics.js?v=range1';
-import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=range1';
+import { PS1Renderer, applyPS1PostProcess } from './ps1renderer.js?v=3dgun1';
 import { drawPixelText, drawPS1Box, drawPS1Button } from './pixelfont.js';
 import { CozyAudio } from './cozyaudio.js?v=range1';
+
+function drawPolyParticle(ctx, x, y, r, rot, sides, col) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    const n = Math.max(3, Math.min(5, sides || 3));
+    for (let i = 0; i < n; i++) {
+        const a = rot + (i / n) * Math.PI * 2;
+        const rad = r * (i % 2 === 0 ? 1.15 : 0.78);
+        const px = Math.round(x + Math.cos(a) * rad);
+        const py = Math.round(y + Math.sin(a) * rad);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+}
 
 const W = 320;
 const H = 520;
@@ -1213,12 +1229,14 @@ class PS1GoatPastureGame {
         rg.phase = 'aim';
         rg.timer = 7.0;
         rg.aiming = false;
-        rg.aimX = 160;
-        rg.aimY = 224;
-        rg.targetX = 160;
-        rg.targetY = 224;
-        rg.vx = 0;
-        rg.vy = 0;
+        rg.aimX = 120 + Math.random() * 80;
+        rg.aimY = 204 + Math.random() * 36;
+        rg.targetX = rg.aimX;
+        rg.targetY = rg.aimY;
+        // Start drifting immediately from the very first frame!
+        rg.vx = (Math.random() < 0.5 ? -1 : 1) * (46 + Math.random() * 32);
+        rg.vy = (Math.random() - 0.5) * 34;
+        rg.driftSeed = Math.random() * 100;
         rg.goatX = 70 + Math.random() * 180;
         rg.goatY = 226;
         rg.goatVx = (Math.random() < 0.5 ? -1 : 1) * (68 + Math.random() * 44);
@@ -1226,6 +1244,9 @@ class PS1GoatPastureGame {
         rg.walkPhase = 0;
         rg.pellets = [];
         rg.smoke = [];
+        rg.explodeChunks = null;
+        rg.explodeTime = 0;
+        rg.pumpAnim = 0;
         rg.flash = 0;
         rg.recoil = 0;
         rg.hits = 0;
@@ -1240,9 +1261,11 @@ class PS1GoatPastureGame {
         rg.aiming = false;
         rg.flash = 0.22;
         rg.recoil = 1.0;
+        rg.pumpAnim = 0;
+        rg.explodeTime = 0;
         this.audio.playShotgun();
 
-        // Fire 5 pellets with low bloom around the front bead sight!
+        // Fire 5 tetrahedron pellets with low bloom around the front bead sight!
         const spreadR = 13;
         rg.pellets = [];
         let hits = 0;
@@ -1264,14 +1287,22 @@ class PS1GoatPastureGame {
         rg.hits = hits;
         rg.bullseyeHit = bullseyeHit;
 
-        // Muzzle smoke puffs
-        for (let i = 0; i < 12; i++) {
+        // If hit, shatter the actual 3D goat mesh into exploding 3D chunks!
+        if (hits > 0 && rg.goat) {
+            rg.explodeChunks = this.renderer.createExplodingGoatChunks(rg.goat, this.time);
+        }
+
+        // Polygonal muzzle smoke shards
+        for (let i = 0; i < 14; i++) {
             rg.smoke.push({
                 x: rg.aimX + (Math.random() - 0.5) * 20,
                 y: rg.aimY + 12 + (Math.random() - 0.5) * 14,
-                vx: (Math.random() - 0.5) * 34,
-                vy: -18 - Math.random() * 26,
+                vx: (Math.random() - 0.5) * 38,
+                vy: -18 - Math.random() * 28,
                 r: 4 + Math.random() * 6,
+                rot: Math.random() * Math.PI * 2,
+                vr: (Math.random() - 0.5) * 5,
+                sides: 3 + Math.floor(Math.random() * 3),
                 life: 0.75 + Math.random() * 0.4
             });
         }
@@ -1690,23 +1721,36 @@ class PS1GoatPastureGame {
                     rg.walkPhase += dt * (Math.abs(rg.goatVx) * 0.16);
                     rg.goatY = 226 - Math.abs(Math.sin(rg.walkPhase)) * 5;
 
-                    // Slippery shotgun momentum physics (follows pointer with inertia & slight overshoot!)
-                    const accel = 26;
-                    rg.vx += (rg.targetX - rg.aimX) * accel * dt;
-                    rg.vy += (rg.targetY - rg.aimY) * accel * dt;
-                    const damp = Math.pow(0.08, dt);
+                    // Organic hand-sway drift from the very start + extra-slippery momentum physics!
+                    const swayX = Math.sin(this.time * 2.3 + rg.driftSeed) * 34 + Math.cos(this.time * 1.1 + rg.driftSeed) * 20;
+                    const swayY = Math.cos(this.time * 1.9 + rg.driftSeed) * 22;
+                    rg.vx += swayX * dt;
+                    rg.vy += swayY * dt;
+                    if (rg.aiming) {
+                        const accel = 15; // softer pull = more slippery & weighty!
+                        rg.vx += (rg.targetX - rg.aimX) * accel * dt;
+                        rg.vy += (rg.targetY - rg.aimY) * accel * dt;
+                    }
+                    const damp = Math.pow(0.28, dt); // low friction = glides & overshoots!
                     rg.vx *= damp;
                     rg.vy *= damp;
-                    rg.aimX = Math.max(24, Math.min(296, rg.aimX + rg.vx * dt));
-                    rg.aimY = Math.max(126, Math.min(320, rg.aimY + rg.vy * dt));
+                    rg.aimX += rg.vx * dt;
+                    rg.aimY += rg.vy * dt;
+                    if (rg.aimX < 28) { rg.aimX = 28; rg.vx = Math.abs(rg.vx) * 0.5; }
+                    if (rg.aimX > 292) { rg.aimX = 292; rg.vx = -Math.abs(rg.vx) * 0.5; }
+                    if (rg.aimY < 130) { rg.aimY = 130; rg.vy = Math.abs(rg.vy) * 0.5; }
+                    if (rg.aimY > 316) { rg.aimY = 316; rg.vy = -Math.abs(rg.vy) * 0.5; }
                 }
             } else if (rg.phase === 'result') {
+                rg.explodeTime = (rg.explodeTime || 0) + dt;
                 if (rg.flash > 0) rg.flash = Math.max(0, rg.flash - dt);
                 if (rg.recoil > 0) rg.recoil = Math.max(0, rg.recoil - dt * 3.8);
+                else if (rg.pumpAnim < 1.0) rg.pumpAnim = Math.min(1.0, rg.pumpAnim + dt * 2.8);
                 for (let i = rg.smoke.length - 1; i >= 0; i--) {
                     const sm = rg.smoke[i];
                     sm.x += sm.vx * dt;
                     sm.y += sm.vy * dt;
+                    sm.rot = (sm.rot || 0) + (sm.vr || 2) * dt;
                     sm.r += dt * 7;
                     sm.life -= dt;
                     if (sm.life <= 0) rg.smoke.splice(i, 1);
@@ -1770,9 +1814,11 @@ class PS1GoatPastureGame {
             });
         }
 
-        // Falling golden hay particles!
-        ctx.fillStyle = '#ebd06b';
-        for (const p of this.hayParticles) ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 2);
+        // Falling golden hay polygon wisps!
+        for (let i = 0; i < this.hayParticles.length; i++) {
+            const p = this.hayParticles[i];
+            drawPolyParticle(ctx, p.x, p.y, 2.8, this.time * 5 + i, 3, '#ebd06b');
+        }
 
         // Drifting clover sparkles if Clover goat or Billy next to Clover!
         if (!sel.dead && (sel.dna.goatType === 'clover' || (sel.dna.goatType === 'billy' && this.getAdjacencyBonuses(sel).calmsBilly))) {
@@ -2702,10 +2748,10 @@ class PS1GoatPastureGame {
             }
         }
 
-        // Draw chop & peel particles
-        for (const p of bg.particles) {
-            ctx.fillStyle = p.col;
-            ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 3, 3);
+        // Draw chop & peel random geometric shard particles
+        for (let i = 0; i < bg.particles.length; i++) {
+            const p = bg.particles[i];
+            drawPolyParticle(ctx, p.x, p.y, 2.8 + (i % 3) * 0.6, this.time * 9 + i * 1.7, 3 + (i % 3), p.col);
         }
 
         // Brief impact flash inside chopping block
@@ -2882,23 +2928,19 @@ class PS1GoatPastureGame {
         ctx.fillStyle = grass;
         ctx.fillRect(rx, 230, rw, rh - 142);
 
-        // The 3D Goat running randomly along the Horizon (with painted red bullseye on its 3D texture!)
+        // The 3D Goat running randomly along the Horizon — or EXPLODING in 3D mesh chunks when shot!
+        const gRotY = rg.goatVx >= 0 ? Math.PI / 2 : -Math.PI / 2;
         if (!(rg.phase === 'result' && rg.hits > 0)) {
-            const gRotY = rg.goatVx >= 0 ? Math.PI / 2 : -Math.PI / 2;
             this.renderer.renderGoatWithBullseye3D(
                 rg.goat, this.time, rg.bullseyePts,
                 gRotY, 0.14, Math.round(rg.goatX), Math.round(rg.goatY), 58,
                 rg.phase === 'aim' ? rg.walkPhase : null, false
             );
-        } else {
-            // Hit! Minced meat splatter burst on the horizon berm!
-            ctx.fillStyle = '#9e2626';
-            ctx.fillRect(Math.round(rg.goatX) - 16, Math.round(rg.goatY) - 6, 32, 10);
-            ctx.fillStyle = '#a36c7a';
-            ctx.fillRect(Math.round(rg.goatX) - 10, Math.round(rg.goatY) - 4, 20, 6);
-            ctx.fillStyle = '#7c8794';
-            ctx.fillRect(Math.round(rg.goatX) - 6, Math.round(rg.goatY) - 2, 2, 2);
-            ctx.fillRect(Math.round(rg.goatX) + 4, Math.round(rg.goatY) - 3, 2, 2);
+        } else if (rg.explodeChunks) {
+            this.renderer.renderExplodingGoat3D(
+                rg.explodeChunks, rg.explodeTime || 0, gRotY,
+                Math.round(rg.goatX), Math.round(rg.goatY), 58
+            );
         }
 
         // Low-bloom reticle around the shotgun front sight
@@ -2912,76 +2954,27 @@ class PS1GoatPastureGame {
             ctx.fillRect(Math.round(rg.aimX) - 1, Math.round(rg.aimY) - 1, 2, 2);
         }
 
-        // Pellet impact marks (5 pellets!)
+        // 5 3D Lead Tetrahedron Pellets!
         if (rg.phase === 'result' && rg.pellets) {
-            for (const p of rg.pellets) {
-                ctx.fillStyle = p.hit ? '#ff4d4d' : '#1a1511';
-                ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 4);
-                ctx.fillStyle = p.hit ? '#ffd66b' : '#9aa4b0';
-                ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2);
-            }
+            this.renderer.renderTetrahedronPellets3D(rg.pellets, this.time);
         }
 
-        // Muzzle flash
+        // Muzzle flash (angular star burst!)
         if (rg.phase === 'result' && rg.flash > 0) {
-            ctx.fillStyle = '#fff5b8';
-            ctx.beginPath();
-            ctx.arc(Math.round(rg.aimX), Math.round(rg.aimY) + 10, 24 * (rg.flash / 0.22), 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#ff8c38';
-            ctx.beginPath();
-            ctx.arc(Math.round(rg.aimX), Math.round(rg.aimY) + 10, 14 * (rg.flash / 0.22), 0, Math.PI * 2);
-            ctx.fill();
+            drawPolyParticle(ctx, rg.aimX, rg.aimY + 10, 26 * (rg.flash / 0.22), this.time * 18, 5, '#fff5b8');
+            drawPolyParticle(ctx, rg.aimX, rg.aimY + 10, 15 * (rg.flash / 0.22), -this.time * 22, 4, '#ff8c38');
         }
 
-        // Rising smoke puffs
+        // Rising polygonal smoke shards
         if (rg.smoke) {
             for (const sm of rg.smoke) {
-                ctx.fillStyle = `rgba(215, 212, 205, ${Math.max(0, Math.min(0.65, sm.life))})`;
-                ctx.fillRect(Math.round(sm.x - sm.r / 2), Math.round(sm.y - sm.r / 2), Math.round(sm.r), Math.round(sm.r));
+                const a = Math.max(0, Math.min(0.65, sm.life));
+                drawPolyParticle(ctx, sm.x, sm.y, sm.r, sm.rot || 0, sm.sides || 4, `rgba(215, 212, 205, ${a})`);
             }
         }
 
-        // First-Person Shotgun Barrel (Aiming down the top of the barrel!)
-        const kick = (rg.recoil || 0) * 20;
-        const tipX = Math.round(rg.aimX);
-        const tipY = Math.round(rg.aimY + 9 + kick);
-        const baseX = Math.round(160 + (rg.aimX - 160) * 0.35);
-        const baseY = ry + rh + 12 + Math.round(kick);
-
-        // Twin dark steel barrels in perspective
-        ctx.fillStyle = '#252a30';
-        ctx.beginPath();
-        ctx.moveTo(tipX - 7, tipY);
-        ctx.lineTo(tipX + 7, tipY);
-        ctx.lineTo(baseX + 24, baseY);
-        ctx.lineTo(baseX - 24, baseY);
-        ctx.closePath();
-        ctx.fill();
-
-        // Top vented sight rib highlight
-        ctx.fillStyle = '#535e6b';
-        ctx.beginPath();
-        ctx.moveTo(tipX - 2, tipY);
-        ctx.lineTo(tipX + 2, tipY);
-        ctx.lineTo(baseX + 5, baseY);
-        ctx.lineTo(baseX - 5, baseY);
-        ctx.closePath();
-        ctx.fill();
-
-        // Wooden forend grip near bottom
-        ctx.fillStyle = '#6b3e1e';
-        ctx.beginPath();
-        ctx.moveTo(baseX - 18, baseY - 36);
-        ctx.lineTo(baseX + 18, baseY - 36);
-        ctx.lineTo(baseX + 24, baseY);
-        ctx.lineTo(baseX - 24, baseY);
-        ctx.closePath();
-        ctx.fill();
-
-        // Brass front bead sight at barrel tip!
-        ctx.fillStyle = '#ffd66b';
-        ctx.fillRect(tipX - 2, tipY - 3, 4, 4);
+        // Actual 3D Low-Poly PS1 Pump-Action Shotgun Mesh!
+        this.renderer.renderPumpShotgun3D(rg.aimX, rg.aimY, rg.recoil || 0, rg.pumpAnim || 0);
 
         ctx.restore();
         ctx.strokeStyle = '#8a7964';

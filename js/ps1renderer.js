@@ -1124,6 +1124,168 @@ export class PS1Renderer {
         );
     }
 
+    renderPumpShotgun3D(aimX, aimY, recoil = 0, pumpAnim = 0) {
+        const tris = [];
+        const addTri = (v0, v1, v2, col, emissive = 0) => tris.push({ v0, v1, v2, col, emissive });
+        const addQuad = (a, b, c, d, col, em = 0) => { addTri(a, b, c, col, em); addTri(a, c, d, col, em); };
+        const addBox = (cx, cy, cz, sx, sy, sz, col, em = 0) => {
+            const x0 = cx - sx / 2, x1 = cx + sx / 2;
+            const y0 = cy - sy / 2, y1 = cy + sy / 2;
+            const z0 = cz - sz / 2, z1 = cz + sz / 2;
+            const p000 = [x0, y0, z0], p100 = [x1, y0, z0], p110 = [x1, y1, z0], p010 = [x0, y1, z0];
+            const p001 = [x0, y0, z1], p101 = [x1, y0, z1], p111 = [x1, y1, z1], p011 = [x0, y1, z1];
+            addQuad(p001, p101, p111, p011, col, em);
+            addQuad(p100, p000, p010, p110, col, em);
+            addQuad(p010, p011, p111, p110, col, em);
+            addQuad(p000, p100, p101, p001, col, em);
+            addQuad(p101, p100, p110, p111, col, em);
+            addQuad(p000, p001, p011, p010, col, em);
+        };
+        const addCylZ = (cx, cy, z0, z1, r, sides, col, em = 0) => {
+            for (let i = 0; i < sides; i++) {
+                const a0 = (i / sides) * Math.PI * 2;
+                const a1 = ((i + 1) / sides) * Math.PI * 2;
+                const c0 = Math.cos(a0) * r, s0 = Math.sin(a0) * r;
+                const c1 = Math.cos(a1) * r, s1 = Math.sin(a1) * r;
+                addQuad([cx + c0, cy + s0, z0], [cx + c1, cy + s1, z0], [cx + c1, cy + s1, z1], [cx + c0, cy + s0, z1], col, em);
+            }
+        };
+
+        const steelDark = [46, 52, 60];
+        const steelMid  = [76, 86, 98];
+        const steelHi   = [126, 138, 152];
+        const woodMain  = [124, 72, 38];
+        const woodDark  = [84, 46, 22];
+        const brass     = [252, 212, 92];
+
+        // 1. Wooden Stock / Butt extending back toward camera (-Z)
+        addBox(0, -0.14, -1.25, 0.24, 0.30, 0.95, woodMain);
+        addBox(0, -0.06, -0.82, 0.22, 0.22, 0.32, woodDark);
+
+        // 2. 3D Steel Receiver + Silver Ejection Port + Top Sight Groove
+        addBox(0, 0.0, -0.24, 0.28, 0.30, 0.92, steelDark);
+        addBox(0.145, 0.02, -0.22, 0.02, 0.12, 0.38, steelHi, 0.15); // ejection port
+        addBox(0, 0.155, -0.24, 0.10, 0.03, 0.88, steelMid);          // top receiver rail
+
+        // 3. Long 3D Octagonal Steel Barrel + Ventilated Top Sight Rib (+Z downrange!)
+        addCylZ(0, 0.08, 0.18, 2.38, 0.095, 6, steelMid);
+        addBox(0, 0.185, 1.28, 0.055, 0.035, 2.16, steelHi, 0.08);
+        // Dark muzzle bore cap at tip
+        addBox(0, 0.08, 2.39, 0.12, 0.12, 0.02, [16, 18, 22]);
+
+        // 4. Under-Barrel Tubular Magazine
+        addCylZ(0, -0.085, 0.18, 1.98, 0.072, 6, steelDark);
+        addBox(0, 0.0, 1.92, 0.12, 0.22, 0.08, steelHi); // barrel clamp band
+
+        // 5. Grooved 3D Wooden Pump Forend (slides back on pumpAnim!)
+        const pumpSlide = Math.sin(pumpAnim * Math.PI) * 0.42;
+        const pZ = 1.04 - pumpSlide;
+        addCylZ(0, -0.075, pZ - 0.38, pZ + 0.38, 0.125, 6, woodMain);
+        // Chunky grip rings on pump forend
+        for (let r = -2; r <= 2; r++) {
+            addCylZ(0, -0.075, pZ + r * 0.13 - 0.02, pZ + r * 0.13 + 0.02, 0.135, 6, woodDark);
+        }
+
+        // 6. Bright Brass 3D Front Bead Sight at Muzzle Tip!
+        addBox(0, 0.225, 2.34, 0.045, 0.06, 0.05, brass, 0.65);
+
+        // Aim the 3D pump shotgun smoothly toward (aimX, aimY) with 3D recoil kick!
+        const yaw = -(aimX - 160) * 0.0046;
+        const pitch = (aimY - 224) * 0.0036 - recoil * 0.26;
+        const gunCx = 160 + (aimX - 160) * 0.62;
+        const gunCy = 342 + (aimY - 224) * 0.42 + recoil * 16;
+
+        this.projectAndDrawTris(tris, 18, 88, 284, 294, 3.05 + recoil * 0.28, 210, gunCx, gunCy, yaw, pitch, -0.22);
+    }
+
+    renderTetrahedronPellets3D(pellets, time = 0) {
+        if (!pellets || !pellets.length) return;
+        for (let i = 0; i < pellets.length; i++) {
+            const p = pellets[i];
+            const r = p.hit ? 0.22 : 0.16;
+            // Regular 3D Tetrahedron vertices
+            const v0 = [0, r, 0];
+            const v1 = [r * 0.94, -r * 0.33, 0];
+            const v2 = [-r * 0.47, -r * 0.33, r * 0.81];
+            const v3 = [-r * 0.47, -r * 0.33, -r * 0.81];
+            const colA = p.hit ? [232, 92, 72] : [132, 142, 156];
+            const colB = p.hit ? [255, 204, 92] : [92, 102, 114];
+            const em = p.hit ? 0.45 : 0.15;
+            const tris = [
+                { v0: v0, v1: v1, v2: v2, col: colA, emissive: em },
+                { v0: v0, v1: v2, v2: v3, col: colB, emissive: em },
+                { v0: v0, v1: v3, v2: v1, col: colA, emissive: em },
+                { v0: v1, v1: v3, v2: v2, col: colB, emissive: em }
+            ];
+            const rot = time * 4.5 + i * 1.4;
+            this.projectAndDrawTris(tris, 18, 88, 284, 294, 2.8, 72, Math.round(p.x), Math.round(p.y), rot, rot * 0.7, 0);
+        }
+    }
+
+    createExplodingGoatChunks(goat, time = 0) {
+        const rawTris = buildGoatGeometry(goat, time, null);
+        // Group triangles into chunky 3D flying meat/coat/horn clusters!
+        const chunks = [];
+        const step = Math.max(2, Math.floor(rawTris.length / 32));
+        for (let i = 0; i < rawTris.length; i += step) {
+            const slice = rawTris.slice(i, i + step);
+            let cx = 0, cy = 0, cz = 0;
+            for (const tr of slice) {
+                cx += (tr.v0[0] + tr.v1[0] + tr.v2[0]) / 3;
+                cy += (tr.v0[1] + tr.v1[1] + tr.v2[1]) / 3;
+                cz += (tr.v0[2] + tr.v1[2] + tr.v2[2]) / 3;
+            }
+            cx /= slice.length; cy /= slice.length; cz /= slice.length;
+            const localTris = slice.map((tr, k) => ({
+                v0: [tr.v0[0] - cx, tr.v0[1] - cy, tr.v0[2] - cz],
+                v1: [tr.v1[0] - cx, tr.v1[1] - cy, tr.v1[2] - cz],
+                v2: [tr.v2[0] - cx, tr.v2[1] - cy, tr.v2[2] - cz],
+                // Turn half of the shattered goat polygons into raw minced red meat!
+                col: k % 2 === 0 ? [188, 42, 46] : tr.col,
+                emissive: k % 2 === 0 ? 0.12 : tr.emissive
+            }));
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 1.1 + Math.random() * 2.4;
+            chunks.push({
+                cx, cy, cz,
+                vx: Math.cos(ang) * spd,
+                vy: 1.4 + Math.random() * 2.6,
+                vz: Math.sin(ang) * spd,
+                rx: (Math.random() - 0.5) * 9,
+                ry: (Math.random() - 0.5) * 9,
+                tris: localTris
+            });
+        }
+        return chunks;
+    }
+
+    renderExplodingGoat3D(chunks, explodeTime, rotAngleY, cx, cy, scaleSize = 58) {
+        if (!chunks || !chunks.length) return;
+        const outTris = [];
+        const t = Math.min(2.2, explodeTime);
+        const groundY = -0.92;
+        for (let i = 0; i < chunks.length; i++) {
+            const ch = chunks[i];
+            const px = ch.cx + ch.vx * t;
+            const pz = ch.cz + ch.vz * t;
+            let py = ch.cy + ch.vy * t - 2.9 * t * t;
+            if (py < groundY) {
+                py = groundY + Math.abs(py - groundY) * 0.18;
+            }
+            const ax = ch.rx * t;
+            const ay = ch.ry * t;
+            for (const tr of ch.tris) {
+                const xf = (v) => {
+                    let p = rotX(v, ax);
+                    p = rotY(p, ay);
+                    return [p[0] + px, p[1] + py, p[2] + pz];
+                };
+                outTris.push({ v0: xf(tr.v0), v1: xf(tr.v1), v2: xf(tr.v2), col: tr.col, emissive: tr.emissive });
+            }
+        }
+        this.projectAndDrawTris(outTris, 18, 88, 284, 294, 4.35, scaleSize * 1.24, cx, cy, rotAngleY, 0.14, -0.14);
+    }
+
     renderInViewport(goat, rotAngleY, tiltX, time, vx, vy, vw, vh, options = {}) {
         const ctx = this.ctx;
         const isThumb = !!options.isThumb;
