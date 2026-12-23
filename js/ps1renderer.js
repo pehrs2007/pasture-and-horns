@@ -1157,41 +1157,48 @@ export class PS1Renderer {
         const woodDark  = [88, 48, 22];
         const brass     = [252, 214, 92];
 
-        // Connected, overlapping 6-sided cylindrical pump shotgun mesh (zero gaps!)
-        // 1. Wooden stock extending back into receiver
-        addCylZ(0, -0.06, -1.35, -0.25, 0.17, 0.145, 6, woodMain);
+        // Connected, overlapping 6-sided cylindrical pump shotgun mesh (pivot at shaft base z = 0)
+        // 1. Wooden stock / shaft anchored along the bottom horizontal axis
+        addCylZ(0, -0.02, -0.35, 0.75, 0.16, 0.145, 6, woodMain);
         // 2. Steel cylindrical receiver (overlaps stock & barrel)
-        addCylZ(0, 0.02, -0.35, 0.35, 0.16, 0.15, 6, steelDark);
+        addCylZ(0, 0.02, 0.65, 1.35, 0.155, 0.145, 6, steelDark);
         // 3. Long 6-sided cylindrical steel barrel + dark bore cap
-        addCylZ(0, 0.08, 0.18, 2.35, 0.10, 0.09, 6, steelMid, 0.04, [14, 16, 20]);
+        addCylZ(0, 0.08, 1.20, 3.35, 0.095, 0.085, 6, steelMid, 0.04, [14, 16, 20]);
         // 4. Cylindrical under-barrel magazine tube
-        addCylZ(0, -0.08, 0.18, 1.96, 0.075, 0.072, 6, steelDark, 0, steelMid);
-        // 5. 6-sided cylindrical wooden pump forend (slides back on pumpAnim!)
+        addCylZ(0, -0.07, 1.20, 2.95, 0.072, 0.068, 6, steelDark, 0, steelMid);
+        // 5. 6-sided cylindrical wooden pump forend (slides back on pumpAnim)
         const pumpSlide = Math.sin(pumpAnim * Math.PI) * 0.42;
-        const pZ = 1.05 - pumpSlide;
-        addCylZ(0, -0.08, pZ - 0.38, pZ + 0.38, 0.125, 0.125, 6, woodMain);
-        addCylZ(0, -0.08, pZ - 0.14, pZ + 0.14, 0.132, 0.132, 6, woodDark);
-        // 6. Brass front bead sight right at the muzzle tip!
-        addCylZ(0, 0.19, 2.24, 2.34, 0.028, 0.022, 5, brass, 0.75, brass);
+        const pZ = 2.05 - pumpSlide;
+        addCylZ(0, -0.07, pZ - 0.36, pZ + 0.36, 0.12, 0.12, 6, woodMain);
+        addCylZ(0, -0.07, pZ - 0.13, pZ + 0.13, 0.127, 0.127, 6, woodDark);
+        // 6. Brass front bead sight right at the muzzle tip
+        addCylZ(0, 0.18, 3.24, 3.34, 0.028, 0.022, 5, brass, 0.75, brass);
 
-        // Compute exact 3D projection of the muzzle tip so the tip tracks (aimX, aimY) pixel-for-pixel!
-        const camDist = 3.15 + recoil * 0.25;
+        // Shaft base slides strictly along a horizontal axis at the bottom of the viewport
+        const camDist = 1.85 + recoil * 0.22;
         const fov = 220;
-        const yOff = -0.18;
-        const yaw = -(aimX - 160) * 0.0042;
-        const pitch = (aimY - 224) * 0.0038 - recoil * 0.22;
+        const yOff = 0;
+        const gunCx = 160 + (aimX - 160) * 0.72;
+        const gunCy = 384 + recoil * 12;
 
-        const vTip = [0, 0.19, 2.34];
-        let tp = rotY(vTip, yaw);
-        tp = rotX(tp, pitch);
-        const tpCam = [tp[0], tp[1] + yOff, tp[2] + camDist];
-        const tipOffX = (tpCam[0] / tpCam[2]) * fov;
-        const tipOffY = -(tpCam[1] / tpCam[2]) * fov;
-
+        // Solve yaw & pitch around the bottom shaft pivot so the muzzle tip follows (aimX, aimY)
+        const vTip = [0, 0.18, 3.34];
         const targetTipX = aimX;
-        const targetTipY = aimY + 10 + recoil * 14;
-        const gunCx = targetTipX - tipOffX;
-        const gunCy = targetTipY - tipOffY;
+        const targetTipY = aimY + 10;
+        let yaw = 0;
+        let pitch = -0.45;
+        for (let iter = 0; iter < 8; iter++) {
+            let tp = rotY(vTip, yaw);
+            tp = rotX(tp, pitch);
+            const z = tp[2] + camDist;
+            const tipX = gunCx + (tp[0] / z) * fov;
+            const tipY = gunCy - (tp[1] / z) * fov;
+            yaw += (targetTipX - tipX) * (z / (fov * 3.34)) * 0.85;
+            pitch += (targetTipY - tipY) * (z / (fov * 3.34)) * 0.85;
+            yaw = Math.max(-0.85, Math.min(0.85, yaw));
+            pitch = Math.max(-1.25, Math.min(0.35, pitch));
+        }
+        pitch -= recoil * 0.22;
 
         this.projectAndDrawTris(tris, 18, 88, 284, 294, camDist, fov, gunCx, gunCy, yaw, pitch, yOff, true);
     }
