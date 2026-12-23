@@ -177,16 +177,16 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
 
         // Human upper torso & shoulders
         if (isDoe) {
-            // Female Satyr: properly covered in a classic PS1 teal tank top + leather belt + low-poly angular chest
-            const topCol = isDead ? [74, 92, 90] : [46, 138, 130];
-            const topDark = isDead ? [56, 70, 68] : [32, 104, 98];
-            const beltCol = isDead ? [74, 62, 50] : [96, 62, 36];
-            addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.145 * s, 0.195 * s, topCol, 6);
-            addBox(0, chestY - 0.03 * s, 0.01 * s, 0.40 * s, 0.17 * s, 0.21 * s, topCol);
+            // Female Satyr: properly covered in a top matching the goat's own coat colors + low-poly angular PS1 chest
+            const topCol = coatMain;
+            const topDark = coatDark;
+            const beltCol = coatPat;
+            addTube([0, pelvisY + 0.12 * s, 0], [0, chestY, 0], 0.145 * s, 0.195 * s, topCol, 6, coatEm);
+            addBox(0, chestY - 0.03 * s, 0.01 * s, 0.40 * s, 0.17 * s, 0.21 * s, topCol, coatEm);
             // Covered shoulder straps & waist belt
             for (const side of [-1, 1]) {
-                addBox(side * 0.13 * s, chestY + 0.06 * s, 0.01 * s, 0.075 * s, 0.08 * s, 0.19 * s, topDark);
-                // Classic 1996 PS1 Lara Croft low-poly triangular/pyramid bust (fully covered in teal top)
+                addBox(side * 0.13 * s, chestY + 0.06 * s, 0.01 * s, 0.075 * s, 0.08 * s, 0.19 * s, topDark, coatEm);
+                // Classic 1996 PS1 Lara Croft low-poly triangular/pyramid bust (fully covered in goat-colored top)
                 const cx = side * 0.095 * s;
                 const cy = chestY - 0.055 * s;
                 const cz = 0.115 * s;
@@ -195,10 +195,10 @@ export function buildGoatGeometry(goat, time = 0, walkPhase = null) {
                 const br = [cx + 0.082 * s, cy - 0.075 * s, cz];
                 const tr = [cx + 0.075 * s, cy + 0.075 * s, cz];
                 const tl = [cx - 0.075 * s, cy + 0.075 * s, cz];
-                addTri(tl, tr, apex, topCol);
-                addTri(tr, br, apex, topDark);
-                addTri(br, bl, apex, topDark);
-                addTri(bl, tl, apex, topCol);
+                addTri(tl, tr, apex, topCol, coatEm);
+                addTri(tr, br, apex, topDark, coatEm);
+                addTri(br, bl, apex, topDark, coatEm);
+                addTri(bl, tl, apex, topCol, coatEm);
             }
             addBox(0, pelvisY + 0.14 * s, 0.0, 0.36 * s, 0.07 * s, 0.26 * s, beltCol);
         } else {
